@@ -2,7 +2,7 @@
 
 Nothing here is posted. Checked against the public mlir-aie sources on 2026-12-16 (tags v1.3.4, v1.4.0, v1.4.2,
 v1.4.5, v1.5.0 and main). This project used v1.3.4 until Ph1f; Ph1f re-checked every item on mlir-aie 1.5.0
-(image npucnn:v150, docker/Dockerfile.v150) by compiling and decoding the instruction stream (tools/insts_decode.py).
+(image npucnn:pub, docker/Dockerfile) by compiling and decoding the instruction stream (tools/insts_decode.py).
 
 ## 1. `aiex.npu.push_queue` keeps 4 bits of the BD id: fixed upstream, no issue needed
 

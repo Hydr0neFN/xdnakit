@@ -30,7 +30,14 @@ This product includes or is derived from the following third-party work.
    downloads them from Hugging Face at a pinned revision and verifies sha256. The architecture
    is RT-DETRv2 with a ResNet-50vd backbone; see arXiv:2509.11720 (cited on the model card).
 
-5. Python packages used by the server and tests, each under its own license and installed from
+5. Build-time downloads of docker/Dockerfile (fetched by the user's own `docker build`; nothing of
+   them is included in this repository): Debian 13 slim (various free licenses), XRT 2.25 from Debian
+   (Apache-2.0, some parts dual Apache-2.0 or GPL-2), mlir-aie wheel and eudsl-python-extras
+   (Apache-2.0 WITH LLVM-exception / Apache-2.0), llvm-aie (Apache-2.0 WITH LLVM-exception), numpy
+   (BSD-3-Clause and others), ml_dtypes (Apache-2.0), cloudpickle (BSD-3-Clause). All allow use and a
+   build by the user; a redistributed image must carry their license texts.
+
+6. Python packages used by the server and tests, each under its own license and installed from
    PyPI: numpy, Pillow, FastAPI, Starlette, uvicorn, httpx, pytest, PyTorch and Hugging Face
    Transformers (the last two only for the CPU path and tests).
 

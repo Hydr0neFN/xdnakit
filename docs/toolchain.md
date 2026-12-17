@@ -7,31 +7,45 @@ XRT and `pyxrt`.
 
 | Part | Version |
 |---|---|
-| mlir-aie | 1.5.0 (`pip install mlir_aie==1.5.0`, from the mlir-aie GitHub release) |
+| Base image | `debian:13-slim` at digest `sha256:8aa5a7bf5a19...` (Debian 13 trixie, Python 3.13) |
+| XRT userland and `pyxrt` | 2.25.0-4~bpo13+1 (Debian trixie-backports: `libxrt-npu2`, `libxrt-utils-npu`, `python3-xrt`) |
+| mlir-aie | 1.5.0 (wheel from the mlir-aie v1.5.0 GitHub release) |
 | llvm-aie (Peano, the AIE2 C++ compiler) | 22.0.0.2026120415+f09f544d (the pin in mlir-aie v1.5.0 `utils/peano-requirements.txt`) |
-| XRT | 2.25 (`pyxrt` for Python) |
-| Kernel driver | `amdxdna` in Linux 7.0 |
-| Python in the container | 3.13 |
+| eudsl-python-extras | 0.1.0.20261101.540+19d4144 (the pin in mlir-aie v1.5.0 `python/requirements.txt`) |
+| numpy, ml_dtypes, cloudpickle | 2.5.5, 0.7.0, 3.1.3 |
+| Kernel driver (host) | `amdxdna` in Linux 7.0 |
+
+The Python wheels are pinned by sha256 in `docker/requirements-toolchain.txt`. The llvm-aie wheel comes from
+the `nightly` release of the llvm-aie repository: a moving tag. If that version is removed upstream, the
+build stops at the hash check; take the version from `utils/peano-requirements.txt` of a newer mlir-aie
+release and update the pins together. The Debian XRT version is pinned too and can leave trixie-backports
+the same way.
 
 `design/toolchain.py` switches the workarounds that differ between mlir-aie 1.3.4 (the first version
 this engine was built on) and 1.5.0.
 
 ## Container
 
-`docker/Dockerfile.v150` adds mlir-aie 1.5.0 and llvm-aie to a base image called `npucnn:p0`
-(XRT 2.25, `pyxrt`, numpy, Python 3.13, mlir-aie's `ironenv` under `/opt/mlir-aie`).
+`docker/Dockerfile` builds the toolchain image from public parts only:
 
-Known gap: `npucnn:p0` is a local image derived from an earlier lab container; there is no public
-Dockerfile for it yet, and building from a clean machine has not been tried. Until that exists, the
-practical route is: install XRT 2.25 and the `amdxdna` driver on the host (or in your own image),
-create a Python venv with `mlir_aie==1.5.0` and `llvm-aie` (the two pip lines in the Dockerfile),
-and run the same commands as `tools/dk.sh` does, without the container.
+```sh
+docker build --network host -t npucnn:pub -f docker/Dockerfile docker/     # about 2.3 GB, needs network; ./build.sh does it if the image is missing
+```
+
+The image holds the compiler and the Python API, not the NPU driver: the `amdxdna` kernel module and
+`/dev/accel/accel0` come from the host, and `tools/dk.sh --npu` passes the device in. Building xclbins
+and `insts.bin` needs no NPU. Licenses of what the build downloads are listed in [NOTICE](../NOTICE);
+nothing from the image is redistributed by this repository.
+
+Without Docker: install XRT 2.25 and the `amdxdna` driver on the host, create a Python 3.13 venv at
+`/opt/mlir-aie/ironenv` (scripts use that path) and run
+`pip install --require-hashes --no-deps -r docker/requirements-toolchain.txt`.
 
 ## Build
 
 ```sh
-IMG=npucnn:v150 BUILD=build150 ./build.sh          # CPU tests, then every design -> build150/<design>/
-IMG=npucnn:v150 BUILD=build150 tools/dk.sh python3 design/build.py bb640__dl_g0of1   # one design (the whole backbone in 1 run)
+BUILD=build150 ./build.sh          # CPU tests, then every design -> build150/<design>/
+BUILD=build150 tools/dk.sh python3 design/build.py bb640__dl_g0of1   # one design (the whole backbone in 1 run)
 ```
 
 `tools/dk.sh` runs a command in the container with the project mounted at `/w`, no network, a memory

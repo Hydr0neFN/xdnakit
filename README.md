@@ -81,7 +81,9 @@ python tools/prepare_model.py work/ --convert
 # 2. CPU only, no NPU needed (slow: about 0.7 s for the model on a 7640U CPU in a smoke test)
 python -m server --model-dir work/model --backend cpu
 
-# 3. NPU: build the xclbin in the toolchain container (docs/toolchain.md), pack the artifacts
+# 3. NPU: build the xclbin in the toolchain container (docs/toolchain.md), then pack the artifacts
+docker build --network host -t npucnn:pub -f docker/Dockerfile docker/   # once: public image, needs network
+BUILD=build150 tools/dk.sh python3 design/build.py bb640__dl_g0of1
 tools/make_artifacts.py --build build150 --weights work/engine/bb640_weights.bin --out work/artifacts
 python -m server --model-dir work/model --backend npu --artifacts work/artifacts
 
@@ -115,8 +117,9 @@ planner fits every pass into the 512 KB memory tile.
   does not fall back to the CPU on its own.
 - Boxes are returned as the model gives them (not clipped to the page).
 - `/v1/ocr` returns 501. OCR is planned, not part of v0.1.
-- The toolchain image (`docker/Dockerfile.v150`) builds on a local base image that is not published
-  yet; see [docs/toolchain.md](docs/toolchain.md).
+- The toolchain image is built from `docker/Dockerfile` (public Debian base, pinned mlir-aie 1.5.0,
+  Peano and XRT; see [docs/toolchain.md](docs/toolchain.md)). A clean clone builds the production
+  design with it; the first run takes a few minutes of downloads. Building was verified on one machine only.
 
 ## License
 

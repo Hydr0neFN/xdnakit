@@ -1,0 +1,12 @@
+# Pinned toolchain wheels (installed with --require-hashes --no-deps). mlir-aie v1.5.0 python/requirements.txt and
+# utils/peano-requirements.txt give the versions; numpy, ml_dtypes and cloudpickle are the versions the engine was built with.
+# The llvm-aie "nightly" release is a moving tag: if that version is ever removed upstream, the hash below tells which file was used.
+-f https://github.com/Xilinx/mlir-aie/releases/expanded_assets/v1.5.0
+-f https://github.com/Xilinx/llvm-aie/releases/expanded_assets/nightly
+-f https://llvm.github.io/eudsl
+numpy==2.5.5 --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4
+ml_dtypes==0.7.0 --hash=sha256:5fb56999e1a03f47af5583af4089e00d04b68f87d4fadd659a5927ecd7687c3d
+cloudpickle==3.1.3 --hash=sha256:1654f4f18e416447210a63c5c25a135d65a292156aa5fa519dfa4baf7726dddb
+mlir_aie==1.5.0 --hash=sha256:51e6bd87df5b892b4a482bd30e18c8da60fe91714f5a02e09eadc43a1781a70c
+llvm-aie==22.0.0.2026120415+f09f544d --hash=sha256:596f45e759bb6892d67a8009a88958eaa21db0f978142facd065c6473fb92424
+eudsl-python-extras==0.1.0.20261101.540+19d4144 --hash=sha256:860eddd2d1b2cc2d500fdba9913948053ace6b28e4dd747c5102fec8b20bf4e3 --config-settings=EUDSL_PYTHON_EXTRAS_HOST_PACKAGE_PREFIX=aie
