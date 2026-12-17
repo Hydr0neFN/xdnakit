@@ -48,7 +48,8 @@ again (same label, IoU >= 0.9). A whole request took about 0.5 s with 4 CPU thre
 and decoder run on the CPU and are the larger part.
 
 OCR (PP-OCRv6 small, 5 pages of 4 PDFs rendered at 150 dpi, server in a container with 4 CPUs, 4 threads, median of 3 requests,
-2026-12-17; recognition artifacts built by the lab flow, not by this repo, see Limits):
+2026-12-17; recognition artifacts built with `tools/build_ocr.py`; the same pages gave the same texts and times within 10 % with the lab-built
+artifacts):
 
 | Metric | CPU recognition | NPU recognition |
 |---|---|---|
@@ -110,7 +111,9 @@ python -m server --model-dir work/model --backend npu --artifacts work/artifacts
 # 4. OCR (optional): download the public PP-OCRv6 small models (pinned release, sha256 checked), serve them on the CPU
 python tools/prepare_ocr.py work/ocr
 python -m server --ocr-dir work/ocr                                  # /v1/ocr, recognition on the CPU
-python -m server --model-dir work/model --backend npu --artifacts work/artifacts --ocr-dir work/ocr --ocr-artifacts work/ocr-npu   # + NPU recognition
+# NPU recognition: needs onnx (pip install onnx), the toolchain image of step 3 and a few minutes (25 designs)
+python tools/build_ocr.py work/ocr work/ocr-npu --build build            # host parts + weights, 25 designs in the container, artifacts
+python -m server --model-dir work/model --backend npu --artifacts work/artifacts --ocr-dir work/ocr --ocr-artifacts work/ocr-npu
 
 # pyxrt not importable by your Python? Run the server in a container: docs/toolchain.md "Server in a container"
 
@@ -144,10 +147,13 @@ planner fits every pass into the 512 KB memory tile.
   ([docs/safety.md](docs/safety.md)). If the NPU hangs, the server answers 503 until restarted and
   does not fall back to the CPU on its own.
 - Boxes are returned as the model gives them (not clipped to the page).
-- OCR on the NPU needs recognition artifacts (`work/ocr-npu`, 25 designs of one xclbin, about 115 MB). The tool that builds them from
-  the public model is not in this repository yet (`tools/build_ocr.py` is planned: the lowering and kernel code of the 25 designs
-  has to be ported first). Without artifacts `/v1/ocr` runs fully on the CPU. The NPU recognition needs AVX-512 on the host CPU.
-- OCR: no angle classifier (text upside down is not read), one request at a time, only the PP-OCRv6 small model.
+- OCR on the NPU needs recognition artifacts (`work/ocr-npu`, 25 designs of one xclbin, about 115 MB; `tools/build_ocr.py`, see
+  Quick start). Without artifacts `/v1/ocr` runs fully on the CPU. The NPU recognition also needs a host CPU with AVX-512
+  (the pack library `ocr_pack.so`, built from `runtime/ocr_pack.c` with `-mavx512f -mavx512bw -mavx512vl`). Zen 4 has it (Ryzen
+  7040 and 8040 series, so every XDNA1 laptop of the verified kind); `grep avx512 /proc/cpuinfo` tells.
+- OCR differs from the RapidOCR defaults in three places: there is no angle classifier (a line upside down is not read), there is
+  no score filter (RapidOCR drops lines with a score below 0.5; here every line with text is returned with its `score`, filter in
+  the client), and very flat images are not padded. One request at a time; only the PP-OCRv6 small model.
 - The OCR recognizer takes one hardware context (the layout backbone takes one): both together need 2 of the 6.
 - The toolchain image is built from `docker/Dockerfile` (public Debian base, pinned mlir-aie 1.5.0,
   Peano and XRT; see [docs/toolchain.md](docs/toolchain.md)). A clean clone builds the production

@@ -17,3 +17,4 @@ insts*.bin
 trash_*/
 .scan-names
 .handoffs/
+ocr/groot/

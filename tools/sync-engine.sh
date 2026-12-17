@@ -12,7 +12,7 @@
 #   docker/ (repo-owned: the public Dockerfile; the lab image npucnn:p0 is not published)
 #   models/ build*/ out/ logs/ core.* trash_*/   model-derived files, build dirs, run logs, core dumps (never in git)
 #   ph2c/ ph3/ ph*-report.md PROGRESS-*.md report.md   experiment logs, deploy drivers, per-phase notes
-#   ocr/ graphs/ocr_*.json   OCR work, not part of v0.1 yet
+#   ocr/ (repo-owned: the OCR artifact build, tools/build_ocr.py) graphs/ocr_*.json   OCR lab work, not synced
 #   tools/ph1f_*, ph1g_*, ph2a_*   lab drivers that stop other services and use lab paths
 #   tests/{debug_core,simdbg,simprobe,simrt}.py   one-off debug scripts
 set -eu
