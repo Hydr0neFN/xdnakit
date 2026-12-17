@@ -27,8 +27,11 @@ Output:
 ```json
 {"object": "layout", "model": "docling-layout-heron", "backend": "npu", "image": {"width": 1240, "height": 1754},
  "boxes": [{"label": "Table", "label_id": 8, "score": 0.97, "box": [x0, y0, x1, y1]}],
- "timings_ms": {"preprocess": 8.2, "model": 120.0}}
+ "timings_ms": {"preprocess": 8.2, "model": 420.0, "npu": 116.0, "total": 430.0}}
 ```
+
+`model` is the whole network (backbone + encoder + decoder); `npu` is the part spent in NPU runs (NPU backend only). The
+numbers above are an example of the format, not a benchmark.
 
 Boxes are pixel coordinates of the input image, `[x0, y0, x1, y1]`, as the model gives them (not
 clipped to the page, so a value can be slightly negative or past the edge). Sorted by score, best first; only scores above the threshold are returned.

@@ -1,0 +1,13 @@
+# Server image: the toolchain image (it has XRT 2.25 and pyxrt) + the Python packages of requirements.txt (CPU torch).
+# Use it when pyxrt is not importable on the host (for example another Python version than the distribution's XRT build).
+#   docker build --network host -t xdnakit:server -f docker/Dockerfile.server .      # after npucnn:pub (docker/Dockerfile)
+# Run it with the repo mounted at /w: docs/toolchain.md "Server in a container".
+FROM npucnn:pub
+COPY requirements.txt /tmp/requirements.txt
+RUN /usr/bin/python3 -m venv /opt/server \
+ && /opt/server/bin/pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/requirements.txt \
+ && rm /tmp/requirements.txt
+ENV PATH=/opt/server/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+RUN python -c "import pyxrt, torch, transformers, fastapi, uvicorn; print('server image ok')"
+WORKDIR /w
+CMD ["python", "-m", "server", "--help"]

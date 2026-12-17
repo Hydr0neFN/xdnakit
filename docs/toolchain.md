@@ -74,6 +74,19 @@ Read [safety.md](safety.md) first. `tools/npu_run.sh CMD...` runs one command in
 a time limit and a before/after check of the kernel log (exit 3 = hang or driver error: stop and
 reboot). The server runs on the host and needs `pyxrt` importable there.
 
+### Server in a container
+
+If `pyxrt` is not importable by the host Python, run the server in the toolchain image plus the Python packages:
+
+```sh
+docker build --network host -t xdnakit:server -f docker/Dockerfile.server .
+docker run --rm -p 127.0.0.1:8080:8080 --device /dev/accel/accel0 \
+  --group-add "$(getent group render | cut -d: -f3)" --ulimit memlock=-1 -u "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD:/w:ro" xdnakit:server python -m server --model-dir work/model --backend npu --artifacts work/artifacts --host 0.0.0.0
+```
+
+`--host 0.0.0.0` is the address inside the container; `-p 127.0.0.1:...` keeps the port local to the machine.
+
 ## CPU-only checks (no toolchain, no NPU)
 
 ```sh

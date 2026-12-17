@@ -70,4 +70,8 @@ class HeronLayout:
             o = self.model(pixel_values=self.torch.from_numpy(x))
         t2 = time.perf_counter()
         boxes = postprocess(o.logits[0].numpy(), o.pred_boxes[0].numpy(), img.width, img.height, threshold)
-        return boxes, {"preprocess": (t1 - t0) * 1e3, "model": (t2 - t1) * 1e3, "total": (time.perf_counter() - t0) * 1e3}
+        tm = {"preprocess": (t1 - t0) * 1e3, "model": (t2 - t1) * 1e3}
+        if self.backbone is not None:                      # the device part of "model": the NPU runs only, no packing
+            tm["npu"] = self.backbone.last_npu_s * 1e3
+        tm["total"] = (time.perf_counter() - t0) * 1e3
+        return boxes, tm
