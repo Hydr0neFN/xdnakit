@@ -1,0 +1,34 @@
+NPU CNN engine (working title)
+Copyright 2026 Hydr0neFN and contributors
+
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions (see LICENSE).
+
+This product includes or is derived from the following third-party work.
+
+1. mlir-aie (https://github.com/Xilinx/mlir-aie)
+   Copyright (C) Advanced Micro Devices, Inc. and contributors.
+   Apache License v2.0 with LLVM Exceptions.
+   - kernels/aie2/conv_i8.cc and kernels/aie2/conv_bf16.h follow the matrix-multiply kernel
+     aie_kernels/aie2/mm.cc of mlir-aie (Copyright (C) 2025 Advanced Micro Devices, Inc.); the
+     original copyright notice and license apply to the parts derived from it.
+   - The designs use the mlir-aie Python API (aie.iron, aie.dialects) and the AIE2 intrinsics
+     header at build time. mlir-aie is not copied into this repository; the toolchain is installed
+     as a pip package (see docs/toolchain.md).
+
+2. llvm-aie / Peano (https://github.com/Xilinx/llvm-aie)
+   Apache License v2.0 with LLVM Exceptions. Used as the compiler at build time; not included.
+
+3. AMD XRT and the amdxdna driver (https://github.com/Xilinx/XRT, Linux kernel amdxdna)
+   Used at run time through the system installation (pyxrt); not included.
+
+4. docling-layout-heron model (https://huggingface.co/docling-project/docling-layout-heron)
+   Apache License 2.0. The weights are NOT part of this repository; tools/prepare_model.py
+   downloads them from Hugging Face at a pinned revision and verifies sha256. The architecture
+   is RT-DETRv2 with a ResNet-50vd backbone; see arXiv:2509.11720 (cited on the model card).
+
+5. Python packages used by the server and tests, each under its own license and installed from
+   PyPI: numpy, Pillow, FastAPI, Starlette, uvicorn, httpx, pytest, PyTorch and Hugging Face
+   Transformers (the last two only for the CPU path and tests).
+
+"AMD", "Ryzen" and "XDNA" are trademarks of Advanced Micro Devices, Inc. They are used here only to
+name the hardware this software runs on. This project is not affiliated with or endorsed by AMD.

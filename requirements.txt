@@ -1,0 +1,9 @@
+# CPU path, server and tests. The NPU path also needs pyxrt from the XRT install (not on PyPI).
+numpy
+pillow
+fastapi
+uvicorn
+httpx
+pytest
+torch
+transformers

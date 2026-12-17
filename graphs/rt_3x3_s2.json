@@ -1,0 +1,34 @@
+{
+ "inputs": {
+  "x": [
+   160,
+   160,
+   128
+  ]
+ },
+ "output": "y",
+ "layers": [
+  {
+   "name": "conv3s2",
+   "k": 3,
+   "s": 2,
+   "pad": 1,
+   "cin": 128,
+   "cout": 128,
+   "in": "x",
+   "out": "y",
+   "relu": true,
+   "rq": "mul16"
+  }
+ ],
+ "small": {
+  "cols": 1,
+  "inputs": {
+   "x": [
+    96,
+    8,
+    128
+   ]
+  }
+ }
+}

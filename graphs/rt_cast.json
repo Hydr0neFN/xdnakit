@@ -1,0 +1,29 @@
+{
+ "inputs": {
+  "x": [
+   80,
+   80,
+   128
+  ]
+ },
+ "output": "y",
+ "layers": [
+  {
+   "name": "cast",
+   "op": "cast",
+   "cin": 128,
+   "in": "x",
+   "out": "y"
+  }
+ ],
+ "small": {
+  "cols": 1,
+  "inputs": {
+   "x": [
+    48,
+    4,
+    128
+   ]
+  }
+ }
+}

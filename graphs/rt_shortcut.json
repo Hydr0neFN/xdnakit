@@ -1,0 +1,34 @@
+{
+ "inputs": {
+  "x": [
+   160,
+   160,
+   256
+  ]
+ },
+ "output": "y",
+ "layers": [
+  {
+   "name": "short",
+   "k": 2,
+   "s": 2,
+   "pad": 0,
+   "cin": 256,
+   "cout": 512,
+   "in": "x",
+   "out": "y",
+   "relu": false,
+   "rq": "mul16"
+  }
+ ],
+ "small": {
+  "cols": 1,
+  "inputs": {
+   "x": [
+    96,
+    8,
+    256
+   ]
+  }
+ }
+}

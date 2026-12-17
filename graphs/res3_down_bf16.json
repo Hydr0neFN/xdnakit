@@ -1,0 +1,98 @@
+{
+ "inputs": {
+  "x": [
+   160,
+   160,
+   256
+  ]
+ },
+ "output": "y",
+ "plane_ch": {
+  "x": 128,
+  "sc_a": 128,
+  "sc": 128,
+  "y": 128
+ },
+ "layers": [
+  {
+   "name": "reduce",
+   "k": 1,
+   "s": 1,
+   "pad": 0,
+   "cin": 256,
+   "cout": 128,
+   "in": "x",
+   "out": "t1",
+   "relu": true,
+   "dtype": "bf16"
+  },
+  {
+   "name": "conv3s2",
+   "k": 3,
+   "s": 2,
+   "pad": 1,
+   "cin": 128,
+   "cout": 128,
+   "in": "t1",
+   "out": "t2",
+   "relu": true,
+   "dtype": "bf16"
+  },
+  {
+   "name": "short_a",
+   "k": 2,
+   "s": 2,
+   "pad": 0,
+   "cin": 128,
+   "cout": 512,
+   "in": "x",
+   "out": "sc_a",
+   "relu": false,
+   "dtype": "bf16",
+   "in_ch": [
+    0,
+    128
+   ]
+  },
+  {
+   "name": "short_b",
+   "k": 2,
+   "s": 2,
+   "pad": 0,
+   "cin": 128,
+   "cout": 512,
+   "in": "x",
+   "out": "sc",
+   "relu": false,
+   "dtype": "bf16",
+   "res": "sc_a",
+   "in_ch": [
+    128,
+    256
+   ]
+  },
+  {
+   "name": "expand",
+   "k": 1,
+   "s": 1,
+   "pad": 0,
+   "cin": 128,
+   "cout": 512,
+   "in": "t2",
+   "out": "y",
+   "relu": true,
+   "dtype": "bf16",
+   "res": "sc"
+  }
+ ],
+ "small": {
+  "cols": 1,
+  "inputs": {
+   "x": [
+    96,
+    8,
+    256
+   ]
+  }
+ }
+}

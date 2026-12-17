@@ -1,0 +1,46 @@
+{
+ "inputs": {
+  "x": [
+   80,
+   80,
+   128
+  ]
+ },
+ "output": "y",
+ "layers": [
+  {
+   "name": "conv3a",
+   "k": 3,
+   "s": 1,
+   "pad": 1,
+   "cin": 128,
+   "cout": 128,
+   "in": "x",
+   "out": "t",
+   "relu": true,
+   "rq": "mul16"
+  },
+  {
+   "name": "conv3b",
+   "k": 3,
+   "s": 1,
+   "pad": 1,
+   "cin": 128,
+   "cout": 128,
+   "in": "t",
+   "out": "y",
+   "relu": true,
+   "rq": "mul16"
+  }
+ ],
+ "small": {
+  "cols": 1,
+  "inputs": {
+   "x": [
+    48,
+    4,
+    128
+   ]
+  }
+ }
+}
