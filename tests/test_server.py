@@ -113,6 +113,13 @@ def test_layout_body_too_large(client):
     err(client.post("/v1/layout", content=b"\0" * (MAX_BODY + 1), headers={"Content-Type": "image/png"}), 413, "body_too_large")
 
 
+def test_image_over_100_megapixel_is_bad_image_for_both_routes(lay):
+    b = io.BytesIO(); Image.new("1", (12000, 9000)).save(b, "PNG")                 # 108 Mpx: Pillow alone only refuses above 200 Mpx
+    c = TestClient(create_app(lay, ocr=FakeOcr()))
+    for route in ("/v1/layout", "/v1/ocr"):
+        err(c.post(route, content=b.getvalue(), headers={"Content-Type": "image/png"}), 400, "bad_image")
+
+
 def test_layout_without_model_is_503():
     c = TestClient(create_app(None))
     err(c.post("/v1/layout", json={"image": b64(png())}), 503, "layout_unavailable")

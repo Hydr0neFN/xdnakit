@@ -119,10 +119,3 @@ int o3d_pack(int nb, const float *const *src, const int *n, const int *hw, int C
 int o3d_unpack(int nb, float *const *dst, const int *n, const int *hw, int C, int PS, long pstride, const uint16_t *src, int nthr) {
     return run(1, nb, (const void *const *)dst, n, hw, C, PS, pstride, 0, src, nthr, 0);
 }
-static void *idle(void *a) { return a; }
-int o3d_nop(int nthr) {   // thread start + join cost only
-    pthread_t th[64]; int made = 0; if (nthr > 64) nthr = 64;
-    for (int i = 1; i < nthr; i++) if (pthread_create(&th[made], 0, idle, 0) == 0) made++;
-    for (int i = 0; i < made; i++) pthread_join(th[i], 0);
-    return 0;
-}

@@ -63,6 +63,8 @@ def _image(raw, ctype):
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
         img = Image.open(io.BytesIO(raw))
+        if img.width * img.height > MAX_PIXELS:       # Pillow itself only refuses above 2 x MAX_IMAGE_PIXELS
+            raise Image.DecompressionBombError
         img.load()
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError, ValueError):
         raise ApiError(400, "bad_image", "image cannot be decoded (png, jpeg, webp, ...)")

@@ -13,12 +13,13 @@ import os
 import time
 
 import numpy as np
+from PIL import Image
 
-from runtime.npu_ocr import fits
+from runtime.npu_ocr import batch_q, fits
 
 MODEL_ID = "pp-ocrv6-small"
 DET_FILE, REC_FILE = "PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"
-MAX_SIDE, DET_MIN_SIDE = 2000, 736
+MAX_SIDE, DET_MIN_SIDE, DET_MAX_SIDE = 2000, 736, 4000      # the shortest side is raised to DET_MIN_SIDE, the longest stays below DET_MAX_SIDE
 THRESH, BOX_THRESH, UNCLIP, MIN_SIZE, MAX_CANDIDATES = 0.3, 0.5, 1.6, 3, 1000
 REC_H, REC_W, REC_BATCH = 48, 320, 6
 MIN_Q = 10600                    # smaller pages (Q = sum over batches of lines * ceil(W / 4)) are faster on the CPU: the NPU has a fixed cost
@@ -36,7 +37,7 @@ def det_input(bgr):
     """BGR uint8 [h, w, 3] -> f32 [1, 3, H, W], H and W multiples of 32, shortest side >= DET_MIN_SIDE."""
     import cv2
     h, w = bgr.shape[:2]
-    r = DET_MIN_SIDE / min(h, w) if min(h, w) < DET_MIN_SIDE else 1.0
+    r = min(DET_MIN_SIDE / min(h, w), DET_MAX_SIDE / max(h, w)) if min(h, w) < DET_MIN_SIDE else 1.0     # a thin image (1 x 2000) must not become 736 x 1472000
     H, W = max(32, int(round(int(h * r) / 32) * 32)), max(32, int(round(int(w * r) / 32) * 32))
     x = (cv2.resize(bgr, (W, H)).astype(np.float32) / 255 - 0.5) / 0.5
     return np.ascontiguousarray(x.transpose(2, 0, 1)[None])
@@ -101,13 +102,17 @@ def det_boxes(pred, src_h, src_w):
 
 
 def sort_boxes(items):
-    """top to bottom, then left to right inside a line (boxes whose top edges differ by < 10 px share a line)"""
+    """top to bottom, then left to right inside a line (a box shares the line of the first box of that line when its top edge is < 10 px lower)"""
     if not items:
         return items
     b = np.array([i[0] for i in items])
     o = np.argsort(b[:, 0, 1], kind="stable")
-    line = np.concatenate([[0], np.cumsum(np.diff(b[o, 0, 1]) >= 10)])
-    return [items[i] for i in o[np.lexsort((b[o, 0, 0], line))]]
+    line, start, ln = [], None, -1
+    for y in b[o, 0, 1]:
+        if start is None or y - start >= 10:
+            start, ln = y, ln + 1
+        line.append(ln)
+    return [items[i] for i in o[np.lexsort((b[o, 0, 0], np.array(line)))]]
 
 
 def crop_line(bgr, box):
@@ -153,6 +158,9 @@ class PpOcr:
         self.rec_s = _session(os.path.join(model_dir, REC_FILE), threads)
         # the CTC table is stored in the model: blank first, then the model's characters, then the space
         self.chars = ["blank"] + self.rec_s.get_modelmeta().custom_metadata_map["character"].splitlines() + [" "]
+        out = self.rec_s.get_outputs()[0].shape[-1]
+        if isinstance(out, int) and out != len(self.chars):
+            raise ValueError(f"the rec model has {out} outputs, its character table {len(self.chars)} entries")
         self.npu, self.min_q, self.hang = npu, min_q, None
         self.name = "npu" if npu is not None else "cpu"
 
@@ -165,8 +173,8 @@ class PpOcr:
 
     def _rec(self, batches, npu):
         """-> (results per batch, "npu"|"cpu", device ms). A hang is kept in self.hang; the request is then served on the CPU."""
-        if npu and self.npu is not None and self.hang is None and sum(x.shape[0] * -(-x.shape[3] // 4) for x in batches) >= self.min_q:
-            if fits(batches):
+        if npu and self.npu is not None and self.hang is None and sum(batch_q(x.shape) for x in batches) >= self.min_q:
+            if fits(batches, self.npu.ladder):
                 try:
                     return self.npu.rec(batches), "npu", self.npu.stats["last"]["dev_ms"]
                 except RuntimeError as e:
@@ -179,11 +187,13 @@ class PpOcr:
         """PIL image -> (lines [{"box": [[x, y] x4], "text", "score"}], backend used for the recognition, timings ms).
         npu=False keeps this request off the NPU."""
         t0 = time.perf_counter()
-        a = np.ascontiguousarray(np.asarray(img.convert("RGB"))[:, :, ::-1])
-        r = min(1.0, MAX_SIDE / max(a.shape[:2]))
-        if r < 1:
-            import cv2
-            a = cv2.resize(a, (max(1, round(a.shape[1] * r)), max(1, round(a.shape[0] * r))))
+        if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):      # transparent background: white, not black
+            bg = Image.new("RGBA", img.size, "white"); bg.alpha_composite(img.convert("RGBA")); img = bg
+        r = min(1.0, MAX_SIDE / max(img.size))
+        img = img.convert("RGB")
+        if r < 1:                                                                           # shrink before the numpy copies
+            img = img.resize((max(1, round(img.width * r)), max(1, round(img.height * r))), Image.BILINEAR)
+        a = np.ascontiguousarray(np.asarray(img)[:, :, ::-1])
         h, w = a.shape[:2]
         pred = self.det.run(None, {self.det.get_inputs()[0].name: det_input(a)})[0]
         items = sort_boxes(det_boxes(pred, h, w))

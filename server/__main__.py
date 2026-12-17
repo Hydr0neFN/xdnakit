@@ -27,6 +27,8 @@ def main():
     a = ap.parse_args()
     if not (a.model_dir or a.ocr_dir):
         ap.error("give --model-dir (layout) and/or --ocr-dir (OCR)")
+    if (a.backend == "npu" or a.artifacts) and not a.model_dir:
+        ap.error("--backend npu and --artifacts belong to --model-dir (layout); OCR uses --ocr-artifacts")
     import uvicorn
     from server.app import create_app
     layout = ocr = None

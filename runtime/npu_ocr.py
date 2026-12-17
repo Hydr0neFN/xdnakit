@@ -17,9 +17,10 @@ import hashlib
 import itertools
 import json
 import os
+import queue
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 
 import numpy as np
 
@@ -29,6 +30,9 @@ SEGSHAPE = ["s96"] * 3 + ["a96"] + ["b192"] * 6 + ["c384"] + ["s384"] * 2
 NG3 = 16000                       # pages with Q >= NG3 use 3 groups, else 2
 PACKT = 4                         # pack / unpack threads
 MAX_BATCHES, MAX_N, MAX_W, H_IN = 512, 16, 4096, 48
+MAX_SLOTS = 3                     # arena slots = group threads running at the same time (each slot pins 258 MB)
+GREEDY_NB = 24                    # above this many batches the group split is greedy (the exact search grows with C(nb, ng))
+CIN = dict(s96=96, a96=96, b192=192, c384=192, s384=384)
 # planner model: ms per bucket row K on the device, host ms per K / Q (measured on the verified machine)
 DEVK = dict(s96=0.085, a96=0.050, b192=0.140, c384=0.085, s384=0.175)
 CONVK, LAUNCH = 0.022, 0.145
@@ -96,6 +100,13 @@ def plan_groups(shapes, ng, ladder):
     ng = max(1, min(ng, nb))
     if ng == 1:
         return build([])
+    if nb > GREEDY_NB:           # cut where the running sum of Q passes k / ng of the total
+        tot, cuts, run = sum(Qs), [], 0
+        for i, q in enumerate(Qs[:-1]):
+            run += q
+            if run >= tot * (len(cuts) + 1) / ng and len(cuts) < ng - 1:
+                cuts.append(i + 1)
+        return build(cuts)
     return min((build(c) for c in itertools.combinations(range(1, nb), ng - 1)), key=model_wall)
 
 
@@ -153,6 +164,7 @@ class NpuOcr:
             bad = [f for f, h in m["files"].items() if sha256(os.path.join(adir, f)) != h]
             if bad:
                 raise ValueError("artifact files differ from the manifest: %s" % bad[:3])
+        self.check_designs()
         threads = int(threads or min(8, os.cpu_count() or 1))
         o = ort.SessionOptions(); o.intra_op_num_threads = threads; o.inter_op_num_threads = 1; o.log_severity_level = 3
         o.add_session_config_entry("session.intra_op.allow_spinning", "0")
@@ -177,35 +189,57 @@ class NpuOcr:
                 bo.sync(self.TO); bw[int(j)] = bo
             self.designs_dev[key] = ((b, int(a.size)), bw)
         del w
-        self.arena = []
+        self.arena, self.free, self.dead = [], queue.Queue(), None      # dead: why the device is not used any more (sticky)
         self.ensure_slots(slots)
 
+    def check_designs(self):
+        """the pack library trusts these numbers (aligned stream stores, buffer bounds): refuse a manifest that does not fit"""
+        for sh in COUT:
+            for K in self.ladder:
+                if (sh, K) not in self.designs:
+                    raise ValueError(f"manifest has no design {sh} K={K}")
+        for d in self.designs.values():
+            if d.cap != d.H * W:
+                raise ValueError(f"{d.name}: cap {d.cap} != {d.H * W}")
+            for r, c, ps in ((d.x, CIN[d.shape], d.px), (d.y, COUT[d.shape], d.py)):
+                if r["off"] % 64 or r["bytes"] < -(-c // ps) * d.H * W * ps * 2:
+                    raise ValueError(f"{d.name}: bad buffer region {r}")
+
     def ensure_slots(self, n):
-        """one (x, y) buffer pair per group thread"""
+        """one (x, y) buffer pair (258 MB pinned) per group thread that runs at the same time; never more than MAX_SLOTS"""
         a = self.m["arena"]
-        while len(self.arena) < n:
+        while len(self.arena) < min(n, MAX_SLOTS):
             x = self.x; ba = x.bo(self.dev, a["a"], x.bo.host_only, self.k.group_id(3)); by = x.bo(self.dev, a["y"], x.bo.host_only, self.k.group_id(5))
             ma, my = np.frombuffer(ba.map(), np.uint8, count=a["a"]), np.frombuffer(by.map(), np.uint8, count=a["y"]); ma[:] = 0; my[:] = 0
             ba.sync(self.TO); by.sync(self.TO); assert ma.ctypes.data % 64 == 0 and my.ctypes.data % 64 == 0
-            self.arena.append((ba, by, ma, my))
+            self.arena.append((ba, by, ma, my)); self.free.put(len(self.arena) - 1)
 
     def _run1(self, n, x):
         s = self.sess[n]; return s.run([s.get_outputs()[0].name], {s.get_inputs()[0].name: x})[0]
 
     def _launch(self, d, key, j, slot):
-        """sync the x region, run the design, sync the y region (under dev_lock). -> device seconds"""
+        """sync the x region, run the design, sync the y region (under dev_lock). -> device seconds. Any failure after the first
+        device call is a Hang and latches self.dead: no other group and no later page touches the device then."""
         ba, by, ma, my = self.arena[slot]; ins, bw = self.designs_dev[key]
         with self.dev_lock:
-            ba.sync(self.TO, d.x["bytes"], d.x["off"])
-            t = time.perf_counter(); r = self.k(3, ins[0], ins[1], ba, bw[j], by)
+            if self.dead:
+                raise Hang(self.dead)
+            t = time.perf_counter()
             try:
-                st = r.wait(self.ms)
-            except RuntimeError as e:
-                raise Hang(f"wait failed after {time.perf_counter() - t:.2f} s: {e}") from e
-            dt = time.perf_counter() - t
-            if st != self.OK:
-                raise Hang(f"run state {st} after {dt:.2f} s")
-            by.sync(self.FR, d.y["bytes"], d.y["off"])
+                ba.sync(self.TO, d.x["bytes"], d.x["off"])
+                t = time.perf_counter(); r = self.k(3, ins[0], ins[1], ba, bw[j], by)
+                try:
+                    st = r.wait(self.ms)
+                except RuntimeError as e:
+                    raise Hang(f"wait failed after {time.perf_counter() - t:.2f} s: {e}") from e
+                dt = time.perf_counter() - t
+                if st != self.OK:
+                    raise Hang(f"run state {st} after {dt:.2f} s")
+                by.sync(self.FR, d.y["bytes"], d.y["off"])
+            except Hang as e:
+                self.dead = str(e); raise
+            except Exception as e:
+                self.dead = f"{type(e).__name__} after {time.perf_counter() - t:.2f} s: {e}"; raise Hang(self.dead) from e
         return dt
 
     def _seg(self, slot, j, K, Xs, outs, acc):
@@ -233,22 +267,34 @@ class NpuOcr:
         for b, i in enumerate(idx):
             o = self._run1("tail", cur[b]); res[i] = (o.argmax(-1).astype(np.uint16), o.max(-1).astype(np.float16))
 
+    def _task(self, idx, K, page, res, acc):
+        slot = self.free.get()
+        try:
+            self._group(slot, idx, K, page, res, acc)
+        finally:
+            self.free.put(slot)
+
     def rec(self, page, ng=None):
-        """page: list of f32 batches [N, 3, 48, W] (see fits()) -> [(idx uint16 [N, T], prob float16 [N, T])]. Raises Hang."""
+        """page: list of f32 batches [N, 3, 48, W] (see fits()) -> [(idx uint16 [N, T], prob float16 [N, T])]. Raises Hang; after a
+        Hang every later call raises it at once without touching the device."""
+        if self.dead:
+            raise Hang(self.dead)
         shapes = [list(b.shape) for b in page]; Q = sum(batch_q(s) for s in shapes)
         gs = plan_groups(shapes, ng or ngroups(Q), self.ladder)
-        if len(self.arena) < len(gs):
-            self.ensure_slots(len(gs))
+        self.ensure_slots(len(gs))
         res = [None] * len(page); accs = [dict(conv=0.0, dev=0.0, launch=0) for _ in gs]
-        fs = [self.pool.submit(self._group, n, idx, K, page, res, accs[n]) for n, (idx, K, q) in enumerate(gs)]   # slot = group index
-        err = None
+        fs = [self.pool.submit(self._task, idx, K, page, res, accs[n]) for n, (idx, K, q) in enumerate(gs)]
+        errs = []
         for f in fs:
             try:
                 f.result()
             except BaseException as e:
-                err = err or e
-        if err:
-            raise err
+                if not isinstance(e, CancelledError):
+                    errs.append(e)
+                for g in fs:
+                    g.cancel()                   # groups that did not start yet never start
+        if errs:
+            raise next((e for e in errs if isinstance(e, Hang)), errs[0])
         self.stats["last"] = dict(Q=Q, groups=len(gs), dev_ms=1e3 * sum(a["dev"] for a in accs), conv_ms=1e3 * sum(a["conv"] for a in accs),
                                   launches=sum(a["launch"] for a in accs))
         return res

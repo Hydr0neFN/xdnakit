@@ -48,17 +48,17 @@ again (same label, IoU >= 0.9). A whole request took about 0.5 s with 4 CPU thre
 and decoder run on the CPU and are the larger part.
 
 OCR (PP-OCRv6 small, 5 pages of 4 PDFs rendered at 150 dpi, server in a container with 4 CPUs, 4 threads, median of 3 requests,
-2026-12-17; recognition artifacts built with `tools/build_ocr.py`; the same pages gave the same texts and times within 10 % with the lab-built
-artifacts):
+2026-12-17; recognition artifacts built with `tools/build_ocr.py`; the lab-built artifacts gave the same texts and the same range of times, 4 runs in all):
 
 | Metric | CPU recognition | NPU recognition |
 |---|---|---|
-| Recognition time per page (4 pages that the NPU takes) | 968 to 1855 ms | 874 to 1554 ms (0.77 to 0.91 of the CPU time) |
+| Recognition time per page (4 pages that the NPU takes) | 924 to 2009 ms | 868 to 1846 ms; NPU / CPU time 0.71 to 1.14 in 4 runs, no clear gain |
 | Time in NPU runs per page | - | 454 to 712 ms |
 | Characters vs the CPU text | - | mean 0.08 % wrong (0, 0, 0.04, 0.28 %), the 5th page is too small for the NPU and ran on the CPU (same text) |
 | Contexts (layout NPU + OCR NPU in one server) | - | 2 of 6; all requests of both routes answered, no kernel error |
 
-The detection (about 240 to 290 ms per page) always runs on the CPU. Pages below `MIN_Q` (a small page, here 929 characters)
+The wall time was measured on a machine that was not idle (other jobs ran), so the ratio moves by about 0.2 between runs; the NPU
+recognition is not reliably faster in wall time here. What it does is take the 13 big conv segments off the CPU. The detection (about 240 to 290 ms per page) always runs on the CPU. Pages below `MIN_Q` (a small page, here 929 characters)
 are recognized on the CPU because the NPU has a fixed cost per page. The CER compares the NPU text with the CPU text of the same
 server, not with the true text. Five pages of four PDFs are a small test.
 
@@ -144,8 +144,8 @@ planner fits every pass into the 512 KB memory tile.
 - The NPU has 6 hardware contexts per device. If another program (for example a speech model)
   holds them, the engine cannot start. The server serializes its own requests.
 - A hung design needs a reboot. Never reset the PCI device or reload the driver
-  ([docs/safety.md](docs/safety.md)). If the NPU hangs, the server answers 503 until restarted and
-  does not fall back to the CPU on its own.
+  ([docs/safety.md](docs/safety.md)). If the NPU hangs, `/v1/layout` answers 503 until restarted and
+  does not fall back to the CPU on its own; `/v1/ocr` goes on with the CPU recognizer.
 - Boxes are returned as the model gives them (not clipped to the page).
 - OCR on the NPU needs recognition artifacts (`work/ocr-npu`, 25 designs of one xclbin, about 115 MB; `tools/build_ocr.py`, see
   Quick start). Without artifacts `/v1/ocr` runs fully on the CPU. The NPU recognition also needs a host CPU with AVX-512

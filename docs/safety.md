@@ -15,7 +15,7 @@ Rules for anyone running new designs:
 1. Run the CPU simulator first (`tests/sim.py`, `tests/run_cpu.py`) and the instruction-stream lints
    (`tools/insts_decode.py`, `tools/check_writebd.py`, `tools/check_d2wrap.py`). They find wrong
    strides, races and missing waits before hardware does.
-2. Every NPU run goes through `runtime/xrt_runner.py` or `runtime/npu_backbone.py`, which use a
+2. Every NPU run goes through `runtime/xrt_runner.py`, `runtime/npu_backbone.py` or `runtime/npu_ocr.py`, which use a
    timeout. A timeout raises `Hang`. After a `Hang`, stop; do not try another run until the machine
    is rebooted.
 3. Only one process should hold the NPU. The device has 6 hardware contexts; other NPU users
