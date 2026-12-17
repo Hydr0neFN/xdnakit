@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """NPU tests and timing. Usage: npu.py RESULT_DIR core | LAYER [...]. Stops at the first hang (exit 3) or wrong value (exit 2).
 
 core*  one core: random step sequences of K1/K2 (all requant modes, residual, ReLU, extreme data), then host timing

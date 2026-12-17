@@ -1,7 +1,11 @@
-NPU CNN engine (working title)
+xdnakit
 Copyright 2026 Hydr0neFN and contributors
+Original project by Hydr0neFN: https://github.com/Hydr0neFN
 
-Licensed under the Apache License, Version 2.0 with LLVM Exceptions (see LICENSE).
+Licensed under the Apache License, Version 2.0 (see LICENSE). Redistributions must keep this NOTICE file
+and the copyright notices, and must mark the files they changed (Apache-2.0 section 4).
+The two files kernels/aie2/conv_i8.cc and kernels/aie2/conv_bf16.h are derived from mlir-aie and keep
+Apache-2.0 WITH LLVM-exception and the AMD copyright line (text: LICENSES/LLVM-exception.txt).
 
 This product includes or is derived from the following third-party work.
 

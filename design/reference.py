@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Integer reference of the kernels (numpy only). The NPU output must be equal bit by bit."""
 import numpy as np
 from design.tile import RQ_FAST16, RQ_MUL32, RQ_SHIFT8

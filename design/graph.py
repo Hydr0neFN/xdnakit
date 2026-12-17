@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Planner: a JSON layer list -> stored tensors (halo, planes, arena offsets), passes, one design for the whole list.
 
 Graph JSON: {"inputs": {name: [h, w, c]}, "output": name, "cols": 4, "small": {"cols": 1, "inputs": {...}},

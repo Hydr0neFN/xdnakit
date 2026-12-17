@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Pre/post-processing of the layout model and the bf16 helpers of the NPU runner (numpy only)."""
 import os
 import sys

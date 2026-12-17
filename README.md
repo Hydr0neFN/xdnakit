@@ -1,4 +1,6 @@
-# npucnn (working title)
+# xdnakit
+
+Unofficial project, not affiliated with or endorsed by AMD.
 
 A CNN inference engine for the XDNA1 NPU (`npu1`, AIE2) in Linux laptops, plus a small local
 OpenAI-style HTTP server that serves document layout detection on it.
@@ -118,6 +120,12 @@ planner fits every pass into the 512 KB memory tile.
 
 ## License
 
-Apache-2.0 with LLVM exception, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party parts
-(mlir-aie, the docling model) are listed in NOTICE. The model weights are not part of this repo and
-keep their own license.
+Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Free to use, change and redistribute, also
+commercially. Redistributions must keep the copyright notices and the NOTICE file (credit to
+Hydr0neFN) and must mark the files you changed. Credit in a README or paper is appreciated (a
+request, not a license term; see [CITATION.cff](CITATION.cff)).
+
+Two kernel files derived from mlir-aie (`kernels/aie2/conv_i8.cc`, `kernels/aie2/conv_bf16.h`) keep
+their own license, Apache-2.0 WITH LLVM-exception ([LICENSES/LLVM-exception.txt](LICENSES/LLVM-exception.txt)).
+Other third-party parts (mlir-aie, the docling model) are listed in NOTICE. The model weights are not
+part of this repo and keep their own license.

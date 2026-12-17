@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """One int8 conv layer on 4x4 cores with the halo-patch data path (one DDR read per tile, tap views in the memory tile)."""
 from dataclasses import dataclass
 from devices import npu1 as hw

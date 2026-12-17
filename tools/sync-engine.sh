@@ -21,7 +21,8 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 TOOLS="bb_page.py bb_runs.py bb_units.py check_d2wrap.py check_writebd.py core_fit.py dk.sh elf_tm.sh hw_seq.sh \
 import_heron.py insts_decode.py insts_tokens.py k2static.cc kasm.sh kc.py kcycles.py kstatic.py layer_fit.py mk_weights.py \
 npu_run.sh predict.py"
-LIST=$(mktemp); trap 'rm -f "$LIST"' EXIT
+LIST=$(mktemp); TMP=$(mktemp); trap 'rm -f "$LIST" "$TMP"' EXIT
+SPDX_SED="s/SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception/SPDX-License-Identifier: Apache-2.0/"
 cd "$SRC"
 { ls design/*.py devices/*.py runtime/xrt_runner.py; ls graphs/*.json | grep -v '/ocr_'; ls kernels/aie2/*
   for t in test_cpu sim run_cpu npu diag_runs; do echo tests/$t.py; done
@@ -31,7 +32,10 @@ n=0
 while read -r f; do
   [ -f "$f" ] || { echo "MISSING in SRC: $f"; continue; }
   mkdir -p "$HERE/$(dirname "$f")"
-  cmp -s "$f" "$HERE/$f" || { cp -p "$f" "$HERE/$f"; echo "updated $f"; }
+  # License rewrite: the source tree still says "Apache-2.0 WITH LLVM-exception"; this repo is plain Apache-2.0 except the two
+  # files derived from mlir-aie (LICENSES/LLVM-exception.txt). Compare and copy the rewritten form.
+  case "$f" in kernels/aie2/conv_i8.cc|kernels/aie2/conv_bf16.h) cp "$f" "$TMP" ;; *) sed "$SPDX_SED" "$f" > "$TMP" ;; esac
+  cmp -s "$TMP" "$HERE/$f" || { cp -p "$f" "$HERE/$f"; cp "$TMP" "$HERE/$f"; echo "updated $f"; }
   n=$((n+1))
 done < "$LIST"
 cd "$HERE"
@@ -39,6 +43,9 @@ cd "$HERE"
 for f in $(ls design/*.py devices/*.py kernels/aie2/* graphs/*.json 2>/dev/null); do
   grep -qx "$f" "$LIST" || echo "STALE (not in SRC): $f"
 done
+# License check: only the two mlir-aie-derived files may carry the LLVM exception.
+bad=$(grep -rIl "WITH LLVM-exception" . --exclude-dir=.git --exclude-dir=LICENSES | grep -v "^./kernels/aie2/conv_i8.cc$\|^./kernels/aie2/conv_bf16.h$\|^./tools/sync-engine.sh$\|^./NOTICE$\|^./README.md$\|^./CONTRIBUTING.md$" || true)
+[ -z "$bad" ] || { echo "sync-engine.sh: files with the LLVM exception that are not mlir-aie derived (fix their SPDX line by hand): $bad"; exit 1; }
 # Scrub: the working tree names a private path once; keep the repo free of private names (tools/scan.sh checks).
 sed -i 's#Text and repro: out/.*#Text and repro: see the upstream issue (link added when it is filed).#' docs/upstream-issues.md
 echo "sync-engine.sh: $n files from $SRC"

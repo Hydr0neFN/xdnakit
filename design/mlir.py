@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Small text emitter for aie-dialect MLIR: tiles, locks, buffers, DMA chains, shim transfers."""
 from devices import npu1 as hw
 from design import toolchain

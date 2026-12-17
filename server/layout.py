@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """docling-layout-heron (RT-DETRv2, ResNet-50vd backbone) page layout. numpy + Pillow for pre/post processing;
 torch + transformers only inside HeronLayout (the encoder/decoder run on the CPU, the backbone on the NPU or the CPU).
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Hardware facts of XDNA1 (npu1, AIE2). Nothing else in this project may hold such a number."""
 NAME = "npu1"
 ARCH = "aie2"

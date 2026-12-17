@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """python -m server --model-dir DIR [--backend cpu|npu --artifacts DIR] [--host 127.0.0.1 --port 8080]
 
 DIR = a Hugging Face snapshot of docling-project/docling-layout-heron (tools/prepare_model.py downloads it).

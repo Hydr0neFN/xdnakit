@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """CPU-only tests: reference arithmetic, packing, L1 map, and every layer form in the simulator."""
 import os, sys
 from fractions import Fraction

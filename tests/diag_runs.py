@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """One run at a time of a layer design, with the state, time and wrong values of each run. Usage: diag_runs.py NAME [runs]
 
 For a design that may hang (docs/dma-rules.md): it stops at the first run that does not complete.

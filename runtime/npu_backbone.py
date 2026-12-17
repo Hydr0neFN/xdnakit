@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """npu_backbone.py: the docling-layout-heron backbone (ResNet-50vd, bf16) on an XDNA1 NPU. numpy + pyxrt only.
 
 Artifacts (tools/make_artifacts.py; derived from the public model, not in git): ARTIFACT_DIR = manifest.json,

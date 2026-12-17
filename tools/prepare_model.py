@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """prepare_model.py OUT_DIR [--convert]: get the public docling-layout-heron model and check it.
 
   1. Downloads config.json, preprocessor_config.json and model.safetensors of docling-project/docling-layout-heron at the

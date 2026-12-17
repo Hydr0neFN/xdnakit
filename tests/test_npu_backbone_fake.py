@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """runtime/npu_backbone.py against a fake pyxrt: input packing, output decoding (plane/cp channel layout -> NCHW),
 Hang on a failed run. No NPU is touched. The tensor table is the manifest of the bb640__dl 1-run artifacts."""
 import json

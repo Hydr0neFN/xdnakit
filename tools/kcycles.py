@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Static view of the compiler schedule: bundles (cycles without stalls) and operations of every basic block of a .s file."""
 import re, sys
 cur, fn, rows = None, "", []

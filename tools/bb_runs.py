@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """bb_runs.py N [--eng DIR] [--graph bb640|bb640x4]: the whole backbone as N runs (bb640__g<i>of<N>): median ms of 20 sequences, and a hash of
 the output BO and the kept tensors (equal for every N: the same passes). Zero arena + weights: NPU only, no torch."""
 import hashlib, json, os, sys

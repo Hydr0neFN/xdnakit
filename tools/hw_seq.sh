@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 # hw_seq.sh OUTDIR test...: run tests one by one (run_tests.sh), never in parallel.
 # Hang rule (Ph1g, docs/dma-rules.md 1b/6b): ANY non-zero exit, signal or timeout of a test = possible hang. The
 # sequence stops at once, waits 90 s, runs the known-good `core` once. core not clean -> a HUNG line goes into the lock

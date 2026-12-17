@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """ResNet-50vd backbone (RT-DETR, e.g. docling-layout-heron) as an engine graph in bf16 (Ph2a).
 
 Model -> engine graph (design/graph.py JSON form), no torch needed here:

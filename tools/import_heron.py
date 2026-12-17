@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """import_heron.py MODEL_DIR OUT_DIR: RT-DETR ResNet-50vd backbone (HF transformers, e.g. docling-layout-heron) -> engine
 files. Needs torch + transformers (not the toolchain).
 

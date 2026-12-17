@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Minimal pyxrt runner: one hardware context, host-only buffers, every run with a timeout."""
 import time
 import numpy as np

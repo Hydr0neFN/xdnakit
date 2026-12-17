@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """mk_weights.py GRAPH MODEL_DIR [OUT]: the weight BO of an engine graph (e.g. bb640) from MODEL_DIR/folded.npz
 (tools/import_heron.py), no torch needed (Ph2c: the planner changed, the folded weights did not). OUT default
 MODEL_DIR/<graph>_weights.bin."""

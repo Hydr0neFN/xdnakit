@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """bb_units.py build | time OUT.json [--eng DIR] [--runs N]: per-layer timing of the whole backbone (SPEC M1 roofline).
 
 build: one design per model layer (bb640__u<i>: the passes of that conv or pool, all chunks, planes and bands; same

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Toolchain version switch. Each workaround for an mlir-aie bug is on only for the versions that have the bug
 (docs/upstream-issues.md). NPUCNN_WA=1 forces every workaround on, NPUCNN_WA=0 forces them off (A/B tests)."""
 import importlib.metadata as _md

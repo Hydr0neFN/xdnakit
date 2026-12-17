@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """bb_page.py: docling-layout-heron page harness with the ResNet-50vd backbone on the NPU (bf16), own process.
 
   bb_page.py --model M --pages P --base B --eng E --out O [--runs N] [--check K] [--limit L] [--mode npu|cpu|ref]

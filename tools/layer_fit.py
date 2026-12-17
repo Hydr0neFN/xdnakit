@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Layer timing table from tests/npu.py results. Usage: layer_fit.py RESULT_DIR [...]
 
 Per layer: median of the run medians over all result dirs for the real layer (13 rounds per column) and its _v16 form

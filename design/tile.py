@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Tile shape, L1 map and data packing of the int8 conv core. Mirrors kernels/aie2/conv_i8.h."""
 import numpy as np
 from devices import npu1 as hw

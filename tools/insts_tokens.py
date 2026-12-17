@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Count completion tokens and waits in an npu1 instruction stream. Usage: insts_tokens.py insts.bin [...]
 
 A shim DMA task that issues a token (bit 31 of the task-queue write) needs a sync op (0x80) that takes it. More tokens

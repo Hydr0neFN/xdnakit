@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """make_artifacts.py --build BUILD_DIR --weights bb640_weights.bin --out DIR [--graph bb640__dl] [--runs 1]
 
 Collects what runtime/npu_backbone.py loads: manifest.json, final.xclbin, insts_g<i>of<runs>.bin, the weight file and

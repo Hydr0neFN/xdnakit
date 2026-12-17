@@ -12,8 +12,9 @@ hang the NPU until a reboot, so the bar for engine changes is higher than for th
 - Keep numbers honest: measured values with date, machine and what was measured. No projected
   speedups in docs.
 - No weights, xclbins, model files or test pages in git (see `.gitignore`).
-- License: contributions are under Apache-2.0 with LLVM exception (see LICENSE). Keep the SPDX line
-  in new source files.
+- License: contributions are under Apache-2.0 (see LICENSE). Keep the SPDX line
+  (`SPDX-License-Identifier: Apache-2.0`) in new source files. Files derived from mlir-aie keep
+  Apache-2.0 WITH LLVM-exception and the AMD copyright line.
 
 ## Checks to run
 

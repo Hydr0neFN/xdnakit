@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Decode an npu1 instruction stream (insts.bin) into one line per op; memory-tile BDs as fields.
 Usage: insts_decode.py insts.bin            print the ops
        insts_decode.py --diff A.bin B.bin   print ops that differ (same op order assumed; a length change is reported)

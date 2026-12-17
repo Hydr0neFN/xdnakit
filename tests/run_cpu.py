@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Run tests/test_cpu.py with pytest if it is installed, else with this small runner (parametrize and importorskip only)."""
 import importlib, inspect, os, sys, traceback
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]

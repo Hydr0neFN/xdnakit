@@ -1,6 +1,6 @@
 //===- conv_i8.h -----------------------------------------------*- C++ -*-===//
 //
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// SPDX-License-Identifier: Apache-2.0
 //
 // int8 convolution kernels for AIE2 (XDNA1): shared layout and parameter block.
 //

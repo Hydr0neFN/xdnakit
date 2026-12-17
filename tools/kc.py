@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Compile the core kernel alone (quick syntax / program-size check). Usage in the container: python3 tools/kc.py"""
 import os, sys
 sys.path[:0] = ["/w"]

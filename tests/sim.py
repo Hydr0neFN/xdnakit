@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Functional simulator of a Design: locks, DMA chains, broadcast streams, shim transfers and the conv core.
 
 It runs on the CPU and finds wrong strides, races and deadlocks before a design touches the NPU (a hung design can

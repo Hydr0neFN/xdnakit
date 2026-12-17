@@ -1,6 +1,6 @@
 //===- conv_bench.cc -------------------------------------------*- C++ -*-===//
 //
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// SPDX-License-Identifier: Apache-2.0
 //
 // conv_i8.cc plus a cycle-count entry point for the one-core test design.
 //

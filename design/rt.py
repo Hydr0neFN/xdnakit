@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Engine core: several conv passes in ONE run (one insts.bin, one fixed run cost).
 
 Cores and their DMAs are static and the same for every pass (design/core.py: each W tile carries its step flags).

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Host side of one conv layer: input halo, weight stream, and random test layers with their exact reference."""
 import numpy as np
 from design import reference as ref

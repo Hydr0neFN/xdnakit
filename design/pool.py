@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Stem max pooling 3x3 stride 2 pad 1 (int8) on the conv core (kernels/aie2/conv_i8.cc, flag F_MAXP).
 
 One step takes two horizontal taps of the window for M output pixels: A tile = [M][2 x N channels], i.e. input pixels

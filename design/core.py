@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """The int8 conv core as MLIR, and a one-core design that streams test tiles through it."""
 from devices import npu1 as hw
 from design import toolchain

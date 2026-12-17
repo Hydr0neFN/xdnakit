@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Static cycle estimate of K1 / K2 from the compiler schedule (.s of tools/k2static.cc). No stalls are modelled.
 
 Each function has one hardware loop (body = the block before .L_LEnd plus its first bundle, II cycles, u source

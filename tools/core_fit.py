@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Kernel cycles from host wall times of the one-core streams (out/core.json, core_t3.json, core_t9.json).
 
 Per run: wall = fixed + groups x group time. Per group of g steps (one output tile), with f = K1 first step,

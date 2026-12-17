@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "xdnakit"
+type: software
+version: "0.1.0"
+date-released: "2026-12-17"
+license: Apache-2.0
+authors:
+  - alias: "Hydr0neFN"
+abstract: "A CNN inference engine for the XDNA1 NPU (AIE2) in Linux laptops, with a local layout-detection server."

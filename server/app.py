@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """FastAPI app. The backends are plain objects, so the tests use fakes and need no model and no NPU.
 
 layout backend: .model_id, .name ("npu" | "cpu" | ...), .detect(PIL image, threshold) -> (boxes, timings_ms dict).
@@ -66,7 +66,7 @@ def _image(raw, ctype):
 
 
 def create_app(layout=None, default_threshold=0.6):
-    app = FastAPI(title="local NPU runner", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="xdnakit", docs_url=None, redoc_url=None, openapi_url=None)
     lock = threading.Lock()                       # one NPU owner: requests are served one at a time
     state = {"hang": None, "started": int(time.time())}
 

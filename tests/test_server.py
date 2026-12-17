@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Server tests with a fake layout backend: no model, no NPU, no torch."""
 import base64
 import io

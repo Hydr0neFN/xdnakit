@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """HeronLayout (CPU backbone) against the Hugging Face reference pipeline on a real model. Skipped unless
 HERON_MODEL_DIR (tools/prepare_model.py OUT/model) is set and torch + transformers are installed.
 HERON_TEST_IMAGE = a page image (default: a synthetic page drawn here)."""

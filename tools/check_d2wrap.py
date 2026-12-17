@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """docs/upstream-issues.md 3: is the memory-tile D2 wrap written? Compile-only (never run on the NPU).
 Builds core_rtm_plain plus extra memory-tile BDs written from the runtime sequence, then decodes word 4 (D2 wrap/stride)
 and word 5 (D3 stride). Usage (in the container): BUILD=<dir> python3 tools/check_d2wrap.py"""

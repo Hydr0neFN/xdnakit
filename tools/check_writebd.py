@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Compare the memory-tile BDs that design/rt.py writes by hand (npu.writebd) with the ones the toolchain makes from the
 same BDs written as aiex.dma_configure_task. Usage: check_writebd.py GRAPH [...]. Exit 1 on a difference.
 

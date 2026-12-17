@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: Apache-2.0
 """Roofline prediction per layer from the static kernel cycles (build/kstatic.json) and the measured DDR rates.
 
 Compute: per round and core, groups x (k1_first + (steps - 1) k1_add + k2). DDR: each stream on its own shim
