@@ -119,11 +119,71 @@ def test_layout_without_model_is_503():
     assert c.get("/health").json()["status"] == "degraded" and c.get("/v1/models").json()["data"] == []
 
 
-def test_ocr_is_501(client):
-    for kw in ({"json": {"image": b64(png())}}, {}):
-        r = client.post("/v1/ocr", **kw)
-        err(r, 501, "ocr_not_implemented")
-        assert r.json()["error"]["type"] == "not_implemented_error"
+class FakeOcr:
+    model_id, name = "pp-ocrv6-small", "fake"
+
+    def __init__(self, hang_on_call=None):
+        self.calls, self.hang, self.hang_on_call = [], None, hang_on_call
+
+    def recognize(self, img, npu=True):
+        self.calls.append((img.size, npu))
+        if self.hang_on_call:                          # the NPU hung under this request: answered on the CPU, hang kept
+            self.hang, self.hang_on_call = self.hang_on_call, None
+        return [{"box": [[1.0, 2.0], [30.0, 2.0], [30.0, 40.0], [1.0, 40.0]], "text": "hi", "score": 0.95}], \
+            "cpu" if self.hang or not npu else "npu", {"det": 3.0, "rec": 2.0, "total": 5.25}
+
+
+def test_ocr_json_raw_health_and_models(lay):
+    o = FakeOcr()
+    c = TestClient(create_app(lay, ocr=o))
+    for kw in ({"json": {"image": b64(png())}}, {"content": png(8, 9), "headers": {"Content-Type": "image/png"}}):
+        r = c.post("/v1/ocr", **kw)
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert j["object"] == "ocr" and j["model"] == "pp-ocrv6-small" and j["backend"] == "npu"
+        assert j["lines"] == [{"box": [[1.0, 2.0], [30.0, 2.0], [30.0, 40.0], [1.0, 40.0]], "text": "hi", "score": 0.95}]
+        assert j["timings_ms"] == {"det": 3.0, "rec": 2.0, "total": 5.2} and set(j["image"]) == {"width", "height"}
+    assert o.calls == [((40, 30), True), ((8, 9), True)]
+    assert c.post("/v1/ocr", json={"image": b64(png()), "model": "pp-ocrv6-small"}).status_code == 200
+    h = c.get("/health").json()
+    assert h["status"] == "ok" and h["ocr"] == {"ready": True, "backend": "fake", "model": "pp-ocrv6-small"}
+    m = c.get("/v1/models").json()["data"]
+    assert [d["id"] for d in m] == ["docling-layout-heron", "pp-ocrv6-small"] and m[1]["capabilities"] == ["ocr"]
+
+
+@pytest.mark.parametrize("body,status,code", [
+    ({"image": "not base64!"}, 400, "bad_base64"), ({"image": b64(b"hello")}, 400, "bad_image"), ({"pic": "x"}, 400, "bad_json"),
+    ({"image": b64(png()), "model": "gpt-4"}, 404, "model_not_found")])
+def test_ocr_bad_requests(body, status, code):
+    err(TestClient(create_app(None, ocr=FakeOcr())).post("/v1/ocr", json=body), status, code)
+
+
+def test_ocr_without_model_is_503_and_layout_only_health(client):
+    err(client.post("/v1/ocr", json={"image": b64(png())}), 503, "ocr_unavailable")
+    err(client.post("/v1/ocr", content=b"x", headers={"Content-Type": "text/plain"}), 503, "ocr_unavailable")
+    c = TestClient(create_app(None, ocr=FakeOcr()))
+    assert c.get("/health").json()["status"] == "ok" and [d["id"] for d in c.get("/v1/models").json()["data"]] == ["pp-ocrv6-small"]
+    err(c.post("/v1/layout", json={"image": b64(png())}), 503, "layout_unavailable")
+
+
+def test_ocr_hang_keeps_ocr_on_cpu_and_stops_layout(lay):
+    o = FakeOcr(hang_on_call="run state 3 after 4.00 s")
+    c = TestClient(create_app(lay, ocr=o))
+    r = c.post("/v1/ocr", json={"image": b64(png())})
+    assert r.status_code == 200 and r.json()["backend"] == "cpu"                  # this request was answered by the CPU recognizer
+    h = c.get("/health").json()
+    assert h["status"] == "degraded" and h["ocr"]["ready"] is True and h["ocr"]["backend"] == "cpu" and "reboot" in h["ocr"]["error"]
+    assert c.post("/v1/ocr", json={"image": b64(png())}).json()["backend"] == "cpu" and o.calls[-1][1] is False      # npu=False from now on
+    err(c.post("/v1/layout", json={"image": b64(png())}), 503, "npu_hang")        # the layout NPU context shares the dead device
+    assert lay.calls == []
+
+
+def test_layout_hang_sends_ocr_to_the_cpu(lay):
+    o = FakeOcr()
+    lay.fail = Hang("run state 3 after 10.00 s")
+    c = TestClient(create_app(lay, ocr=o))
+    err(c.post("/v1/layout", json={"image": b64(png())}), 503, "npu_hang")
+    assert c.post("/v1/ocr", json={"image": b64(png())}).json()["backend"] == "cpu" and o.calls == [((40, 30), False)]
 
 
 def test_hang_disables_layout_until_restart():

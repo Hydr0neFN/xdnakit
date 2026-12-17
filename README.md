@@ -3,14 +3,15 @@
 Unofficial project, not affiliated with or endorsed by AMD.
 
 A CNN inference engine for the XDNA1 NPU (`npu1`, AIE2) in Linux laptops, plus a small local
-OpenAI-style HTTP server that serves document layout detection on it.
+OpenAI-style HTTP server that serves document layout detection and OCR (text lines) on it.
 
 - Engine: one static xclbin runs any conv/pool/residual graph. A planner turns a graph JSON into
   passes, and one host call runs the whole network (one instruction stream, no per-layer launch).
 - Both bf16 (fp32 accumulate) and int8 (requantize epilogue) are first-class per layer.
-- Server: `GET /v1/models`, `POST /v1/layout`, `POST /v1/ocr` (501 until OCR lands), `GET /health`.
-  First model: `docling-project/docling-layout-heron` (RT-DETRv2, ResNet-50vd backbone on the NPU,
-  encoder and decoder on the CPU).
+- Server: `GET /v1/models`, `POST /v1/layout`, `POST /v1/ocr`, `GET /health`.
+  Layout model: `docling-project/docling-layout-heron` (RT-DETRv2, ResNet-50vd backbone on the NPU,
+  encoder and decoder on the CPU). OCR model: PP-OCRv6 small (PaddleOCR): text detection on the CPU, text
+  recognition on the NPU (13 flat 1x1 conv segments of the network; the rest on the CPU) or fully on the CPU.
 - Weights and xclbins are not in the repo. `tools/prepare_model.py` downloads the public model at a
   pinned revision, checks sha256, and converts it.
 
@@ -46,6 +47,20 @@ public image, 23 pages of 17 PDFs, 2026-12-17): NPU time per page 116.6 ms (medi
 again (same label, IoU >= 0.9). A whole request took about 0.5 s with 4 CPU threads on a machine that was not idle: the encoder
 and decoder run on the CPU and are the larger part.
 
+OCR (PP-OCRv6 small, 5 pages of 4 PDFs rendered at 150 dpi, server in a container with 4 CPUs, 4 threads, median of 3 requests,
+2026-12-17; recognition artifacts built by the lab flow, not by this repo, see Limits):
+
+| Metric | CPU recognition | NPU recognition |
+|---|---|---|
+| Recognition time per page (4 pages that the NPU takes) | 968 to 1855 ms | 874 to 1554 ms (0.77 to 0.91 of the CPU time) |
+| Time in NPU runs per page | - | 454 to 712 ms |
+| Characters vs the CPU text | - | mean 0.08 % wrong (0, 0, 0.04, 0.28 %), the 5th page is too small for the NPU and ran on the CPU (same text) |
+| Contexts (layout NPU + OCR NPU in one server) | - | 2 of 6; all requests of both routes answered, no kernel error |
+
+The detection (about 240 to 290 ms per page) always runs on the CPU. Pages below `MIN_Q` (a small page, here 929 characters)
+are recognized on the CPU because the NPU has a fixed cost per page. The CER compares the NPU text with the CPU text of the same
+server, not with the true text. Five pages of four PDFs are a small test.
+
 Whole pipeline (docling layout inside a PDF-to-markdown service, 100 pages; measured with an
 earlier engine version at 229 ms backbone, not re-measured with the 116 ms one):
 
@@ -78,7 +93,7 @@ You need an XDNA1 laptop with the `amdxdna` driver and XRT (`pyxrt` importable),
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt            # numpy, fastapi, uvicorn, pillow, torch (CPU), transformers
+pip install -r requirements.txt            # numpy, fastapi, uvicorn, pillow, torch (CPU), transformers, onnxruntime, opencv
 
 # 1. model: download (pinned revision, sha256 checked) and convert to engine weights
 python tools/prepare_model.py work/ --convert
@@ -92,10 +107,16 @@ BUILD=build150 tools/dk.sh python3 design/build.py bb640__dl_g0of1
 tools/make_artifacts.py --build build150 --weights work/engine/bb640_weights.bin --out work/artifacts
 python -m server --model-dir work/model --backend npu --artifacts work/artifacts
 
+# 4. OCR (optional): download the public PP-OCRv6 small models (pinned release, sha256 checked), serve them on the CPU
+python tools/prepare_ocr.py work/ocr
+python -m server --ocr-dir work/ocr                                  # /v1/ocr, recognition on the CPU
+python -m server --model-dir work/model --backend npu --artifacts work/artifacts --ocr-dir work/ocr --ocr-artifacts work/ocr-npu   # + NPU recognition
+
 # pyxrt not importable by your Python? Run the server in a container: docs/toolchain.md "Server in a container"
 
 curl -s localhost:8080/health
 curl -s localhost:8080/v1/layout -H 'content-type: image/png' --data-binary @page.png
+curl -s localhost:8080/v1/ocr -H 'content-type: image/png' --data-binary @page.png
 ```
 
 The server listens on 127.0.0.1 only unless you pass `--host`. It has no authentication; do not
@@ -123,7 +144,11 @@ planner fits every pass into the 512 KB memory tile.
   ([docs/safety.md](docs/safety.md)). If the NPU hangs, the server answers 503 until restarted and
   does not fall back to the CPU on its own.
 - Boxes are returned as the model gives them (not clipped to the page).
-- `/v1/ocr` returns 501. OCR is planned, not part of v0.1.
+- OCR on the NPU needs recognition artifacts (`work/ocr-npu`, 25 designs of one xclbin, about 115 MB). The tool that builds them from
+  the public model is not in this repository yet (`tools/build_ocr.py` is planned: the lowering and kernel code of the 25 designs
+  has to be ported first). Without artifacts `/v1/ocr` runs fully on the CPU. The NPU recognition needs AVX-512 on the host CPU.
+- OCR: no angle classifier (text upside down is not read), one request at a time, only the PP-OCRv6 small model.
+- The OCR recognizer takes one hardware context (the layout backbone takes one): both together need 2 of the 6.
 - The toolchain image is built from `docker/Dockerfile` (public Debian base, pinned mlir-aie 1.5.0,
   Peano and XRT; see [docs/toolchain.md](docs/toolchain.md)). A clean clone builds the production
   design with it; the first run takes a few minutes of downloads. Building was verified on one machine only.

@@ -30,7 +30,14 @@ This product includes or is derived from the following third-party work.
    downloads them from Hugging Face at a pinned revision and verifies sha256. The architecture
    is RT-DETRv2 with a ResNet-50vd backbone; see arXiv:2509.11720 (cited on the model card).
 
-5. Build-time downloads of docker/Dockerfile (fetched by the user's own `docker build`; nothing of
+5. PP-OCRv6 small detection and recognition models (PaddleOCR, https://github.com/PaddlePaddle/PaddleOCR; Copyright (c)
+   PaddlePaddle Authors; Apache License 2.0). The weights are NOT part of this repository: tools/prepare_ocr.py downloads the ONNX
+   export published by the RapidOCR project (https://github.com/RapidAI/RapidOCR, Apache License 2.0, release v3.10.0 on ModelScope)
+   and verifies sha256. The character table (dictionary) is stored inside the recognition model.
+   server/ocr.py follows the pre- and post-processing of RapidOCR 3.x and PaddleOCR (image size limits, DB post-processing with
+   unclip ratio, line crops, CTC decode); it is a new implementation, no code is copied.
+
+6. Build-time downloads of docker/Dockerfile (fetched by the user's own `docker build`; nothing of
    them is included in this repository): Debian 13 slim (various free licenses), XRT 2.25 from Debian
    (Apache-2.0, some parts dual Apache-2.0 or GPL-2), mlir-aie wheel and eudsl-python-extras
    (Apache-2.0 WITH LLVM-exception / Apache-2.0), llvm-aie (Apache-2.0 WITH LLVM-exception), numpy
@@ -41,9 +48,9 @@ This product includes or is derived from the following third-party work.
    LLVM-exception) and of five Debian XRT packages (license texts: xrt-debian-copyright.txt in the release; source:
    https://snapshot.debian.org/source/xrt/), because their upstream locations can drop old versions.
 
-6. Python packages used by the server and tests, each under its own license and installed from
-   PyPI: numpy, Pillow, FastAPI, Starlette, uvicorn, httpx, pytest, PyTorch and Hugging Face
-   Transformers (the last two only for the CPU path and tests).
+7. Python packages used by the server and tests, each under its own license and installed from
+   PyPI: numpy, Pillow, FastAPI, Starlette, uvicorn, httpx, pytest, onnxruntime, opencv-python-headless, PyTorch
+   and Hugging Face Transformers (the last two only for the layout model).
 
 "AMD", "Ryzen" and "XDNA" are trademarks of Advanced Micro Devices, Inc. They are used here only to
 name the hardware this software runs on. This project is not affiliated with or endorsed by AMD.

@@ -7,3 +7,5 @@ httpx
 pytest
 torch
 transformers
+onnxruntime
+opencv-python-headless

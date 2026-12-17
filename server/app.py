@@ -3,6 +3,10 @@
 
 layout backend: .model_id, .name ("npu" | "cpu" | ...), .detect(PIL image, threshold) -> (boxes, timings_ms dict).
 A backend may raise runtime.npu_backbone.Hang: the app then refuses all further layout requests (503) until restarted.
+
+ocr backend (server/ocr.py PpOcr): .model_id, .name ("npu" | "cpu" | ...), .hang (None, or the text of an NPU hang the backend
+saw), .recognize(PIL image, npu=bool) -> (lines, backend used, timings_ms dict). After any NPU hang the app passes npu=False:
+OCR goes on with the CPU recognizer, layout stays off.
 """
 import base64
 import binascii
@@ -65,7 +69,7 @@ def _image(raw, ctype):
     return img, opts
 
 
-def create_app(layout=None, default_threshold=0.6):
+def create_app(layout=None, default_threshold=0.6, ocr=None):
     app = FastAPI(title="xdnakit", docs_url=None, redoc_url=None, openapi_url=None)
     lock = threading.Lock()                       # one NPU owner: requests are served one at a time
     state = {"hang": None, "started": int(time.time())}
@@ -82,14 +86,19 @@ def create_app(layout=None, default_threshold=0.6):
             lay = {"ready": state["hang"] is None, "backend": layout.name, "model": layout.model_id}
         if state["hang"]:
             lay["error"] = state["hang"]
-        return {"status": "ok" if lay["ready"] else "degraded", "layout": lay,
-                "ocr": {"ready": False, "reason": "not implemented in v0.1"}}
+        o = {"ready": False} if ocr is None else {"ready": True, "backend": "cpu" if state["hang"] else ocr.name, "model": ocr.model_id}
+        if ocr is not None and state["hang"]:
+            o["error"] = state["hang"]
+        return {"status": "ok" if state["hang"] is None and (layout or ocr) else "degraded", "layout": lay, "ocr": o}
 
     @app.get("/v1/models")
     def models():
         data = [] if layout is None else [{"id": layout.model_id, "object": "model", "created": state["started"],
                                            "owned_by": "docling-project", "capabilities": ["layout"],
                                            "backend": layout.name}]
+        if ocr is not None:
+            data.append({"id": ocr.model_id, "object": "model", "created": state["started"], "owned_by": "PaddlePaddle",
+                         "capabilities": ["ocr"], "backend": "cpu" if state["hang"] else ocr.name})
         return {"object": "list", "data": data}
 
     @app.post("/v1/layout")
@@ -121,8 +130,20 @@ def create_app(layout=None, default_threshold=0.6):
 
     @app.post("/v1/ocr")
     async def v1_ocr(request: Request):
-        await _body(request)
-        raise ApiError(501, "ocr_not_implemented", "OCR is not implemented in v0.1 (planned: PP-OCR on the NPU)",
-                       "not_implemented_error")
+        if ocr is None:
+            raise ApiError(503, "ocr_unavailable", "no OCR model is loaded", "server_error")
+        img, opts = _image(await _body(request), request.headers.get("content-type", "").lower())
+        if opts.get("model", ocr.model_id) != ocr.model_id:
+            raise ApiError(404, "model_not_found", f"unknown model {opts['model']!r}; see /v1/models")
+
+        def run():
+            with lock:
+                res = ocr.recognize(img, npu=state["hang"] is None)
+                if ocr.hang and not state["hang"]:           # the NPU hung under this request: it was answered by the CPU recognizer
+                    state["hang"] = f"{ocr.hang}. The NPU is not used any more: reboot the machine, do not reset the device."
+                return res
+        lines, backend, timings = await run_in_threadpool(run)
+        return {"object": "ocr", "model": ocr.model_id, "backend": backend, "image": {"width": img.width, "height": img.height},
+                "lines": lines, "timings_ms": {k: round(v, 1) for k, v in timings.items()}}
 
     return app

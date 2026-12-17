@@ -27,3 +27,5 @@ Rules for anyone running new designs:
 
 The server follows rule 2: after a `Hang` it disables `/v1/layout` (503, "reboot the machine") and
 does not fall back to the CPU by itself.
+The OCR recognizer (`runtime/npu_ocr.py`) raises the same `Hang`. The server then marks the NPU as dead for layout and OCR: `/v1/layout`
+answers 503, and `/v1/ocr` goes on with the CPU recognizer (the request that hung is answered by it too). Reboot the machine.
