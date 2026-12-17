@@ -17,9 +17,14 @@ XRT and `pyxrt`.
 
 The Python wheels are pinned by sha256 in `docker/requirements-toolchain.txt`. The llvm-aie wheel comes from
 the `nightly` release of the llvm-aie repository: a moving tag. If that version is removed upstream, the
-build stops at the hash check; take the version from `utils/peano-requirements.txt` of a newer mlir-aie
-release and update the pins together. The Debian XRT version is pinned too and can leave trixie-backports
-the same way.
+same file (same sha256) is still found in the [v0.1.0 release](https://github.com/Hydr0neFN/xdnakit/releases/tag/v0.1.0) of this
+repository, which `docker/requirements-toolchain.txt` lists as a second source. To move to a newer compiler, take the
+version from `utils/peano-requirements.txt` of a newer mlir-aie release and update the pins together.
+
+The Debian XRT version is pinned too and can leave trixie-backports the same way. The five packages (`libxrt2`,
+`libxrt-npu2`, `libxrt-utils`, `libxrt-utils-npu`, `python3-xrt`) are in the same release with a `SHA256SUMS` file: download
+them, copy them into the image and replace the `apt-get install -t trixie-backports` step by `apt-get install ./*.deb`.
+Debian keeps every version with its source at [snapshot.debian.org](https://snapshot.debian.org/source/xrt/).
 
 `design/toolchain.py` switches the workarounds that differ between mlir-aie 1.3.4 (the first version
 this engine was built on) and 1.5.0.

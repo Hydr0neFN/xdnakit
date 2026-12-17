@@ -41,6 +41,11 @@ ResNet-50vd backbone of docling-layout-heron, 640x640 page, bf16, whole graph = 
 | Boxes vs the CPU reference, 100 pages | 98.53 % agree (same label, IoU >= 0.9), one lost box accepted |
 | bf16 NPU vs fp32 CPU | 98.65 % agree; vs bf16 CPU 98.13 % |
 
+Server check (`python -m server --backend npu` in the container of docs/toolchain.md, xclbin built from a clean clone with the
+public image, 23 pages of 17 PDFs, 2026-12-17): NPU time per page 116.6 ms (median); all 286 boxes of the CPU backend found
+again (same label, IoU >= 0.9). A whole request took about 0.5 s with 4 CPU threads on a machine that was not idle: the encoder
+and decoder run on the CPU and are the larger part.
+
 Whole pipeline (docling layout inside a PDF-to-markdown service, 100 pages; measured with an
 earlier engine version at 229 ms backbone, not re-measured with the 116 ms one):
 
@@ -86,6 +91,8 @@ docker build --network host -t npucnn:pub -f docker/Dockerfile docker/   # once:
 BUILD=build150 tools/dk.sh python3 design/build.py bb640__dl_g0of1
 tools/make_artifacts.py --build build150 --weights work/engine/bb640_weights.bin --out work/artifacts
 python -m server --model-dir work/model --backend npu --artifacts work/artifacts
+
+# pyxrt not importable by your Python? Run the server in a container: docs/toolchain.md "Server in a container"
 
 curl -s localhost:8080/health
 curl -s localhost:8080/v1/layout -H 'content-type: image/png' --data-binary @page.png

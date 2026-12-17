@@ -8,3 +8,4 @@ license: Apache-2.0
 authors:
   - alias: "Hydr0neFN"
 abstract: "A CNN inference engine for the XDNA1 NPU (AIE2) in Linux laptops, with a local layout-detection server."
+repository-code: "https://github.com/Hydr0neFN/xdnakit"

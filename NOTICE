@@ -37,6 +37,10 @@ This product includes or is derived from the following third-party work.
    (BSD-3-Clause and others), ml_dtypes (Apache-2.0), cloudpickle (BSD-3-Clause). All allow use and a
    build by the user; a redistributed image must carry their license texts.
 
+   The GitHub release v0.1.0 of this project also carries unmodified copies of the llvm-aie wheel (Apache-2.0 WITH
+   LLVM-exception) and of five Debian XRT packages (license texts: xrt-debian-copyright.txt in the release; source:
+   https://snapshot.debian.org/source/xrt/), because their upstream locations can drop old versions.
+
 6. Python packages used by the server and tests, each under its own license and installed from
    PyPI: numpy, Pillow, FastAPI, Starlette, uvicorn, httpx, pytest, PyTorch and Hugging Face
    Transformers (the last two only for the CPU path and tests).
