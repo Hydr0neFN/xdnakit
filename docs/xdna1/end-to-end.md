@@ -2,7 +2,7 @@
 
 The int8 GEMM ([gemm.md](gemm.md)) and the fused attention ([attention.md](attention.md)) run the encoder of a Whisper-large model
 (32 layers, hidden size 1280, feed-forward 5120, 1500 tokens per 30 s window) on the NPU. This page gives the time per window, the host
-CPU per request, and the quality check against the bf16 path. The service code, weights and test audio are not in this repository.
+CPU per request, the data-movement accounting of the GEMM passes in the model (section 5), and the quality check against the bf16 path. The service code, weights and test audio are not in this repository.
 
 Machine: one Ryzen 5 7640U laptop (Phoenix, `npu1`), NPU clock 1028 MHz, batch 1, one window per request. Times are measured
 through the local service that wraps the encoder; they include the host work around the NPU calls.
@@ -15,11 +15,15 @@ through the local service that wraps the encoder; they include the host work aro
 | bf16, after host-side fixes (section 3) | 4.268 s (mean, 53 windows) | 0.73 s |
 | int8 GEMM + E3b attention, first measurement | 3.39 s (median) | 1.33 s (100 requests) |
 | int8 GEMM + E3b attention, after host-side fixes | 3.38 s (median, min 3.29, max 3.44) | 0.68 s |
-| **int8 GEMM + E3c attention** | **3.26 s (median, min 3.24, max 3.28; 53 windows)** | **0.62 s (53 requests)** |
+| int8 GEMM + E3c attention | 3.26 s (median, min 3.24, max 3.28; 53 windows) | 0.62 s (53 requests) |
+| int8 GEMM + E3d attention ("v3") | 3.198 s (median, min 3.167, max 3.214; client wall, 53 windows) | 0.60 s (53 requests) |
+| **v3 + E2c-structure QKV, FC1 and O-projection passes ("v4a", section 5)** | **2.90 s (median, min 2.878, max 2.926; client wall 2.908; 53 windows)** | **0.62 s (53 requests)** |
 
-- Headline: encoder 4.534 s (mean) to 3.26 s (median) per window (-28 %, calc), host CPU 1.02 s to 0.62 s per request (-40 %,
+- Headline: encoder 4.534 s (mean) to 2.90 s (median) per window (-36 %, calc), host CPU 1.02 s to 0.62 s per request (-40 %,
   calc). The bf16 end is the first measurement of that path; against the bf16 path after the host-side fixes the gain is 4.268 s
-  (mean) to 3.26 s (median) and 0.73 s to 0.62 s. A mean is compared with a median here.
+  (mean) to 2.90 s (median) and 0.73 s to 0.62 s (-32 %, calc). A mean is compared with a median here.
+- The last two rows are separate test runs in their own container with the service settings, 53 windows each, against v3 in the same
+  session for v4a (section 5). Sections 2 to 4 describe the earlier E3b / E3c paths; their tables were not re-measured.
 - Host CPU is the CPU time of the service container (cgroup counter) divided by the number of requests, so it includes every
   thread of the service, not only the encoder.
 - The 0.62 s figure used 2 BLAS threads for the CPU front end. With 1 thread the E3b path used 0.51 s CPU and 3.43 s wall
@@ -103,7 +107,125 @@ Results (CER against the CPU transcript):
   window with a 9-character output (average log-probability -0.57, compression ratio 0.77: both inside the default thresholds, so no
   fallback). With the service settings the same window gives text identical to bf16 and CPU. Test the decoder settings you ship.
 
-## 5. Limits
+## 5. In-model GEMMs: data movement
+
+In the encoder, the GEMM passes run far below the standalone GEMM rate of [gemm.md](gemm.md): about 0.7 to 1.2 TOPS per pass against 4.4
+TOPS. A layer has two NPU designs (one launch each): design 1 (layer norm, quantise, QKV int8) and design 2 (quantise, O-projection
+int8 with residual, layer norm, FC1 int8 with GELU, FC2 bf16 with residual). Per layer, the v3 time was 15.6 ms (design 1) and 59.5 ms
+(design 2) against about 15 ms of attention. This section says why, what a change of data movement gave, and where it stopped.
+
+### Accounting
+
+Device time per pass, layer-0 weights, random data, 3 warm-up and 15 timed launches (median). "MAC ms" is the in-core compute of the
+whole pass, taken from the slope of a repetition ladder (the MAC loop repeated 8 against 16 times).
+
+| Pass | Wall ms | TOPS | MAC ms | MAC / wall | A traffic MB | Effective A rate GB/s |
+|---|---|---|---|---|---|---|
+| QKV int8 | 12.51 | 1.21 | 3.77 | 30 % | 130 | 10.4 |
+| O-projection int8 + residual | 5.17 | 0.97 | 1.19 | 23 % | 43 | 8.4 |
+| FC1 int8 + GELU | 20.75 | 0.97 | 5.05 | 24 % | 173 | 8.3 (9.1 with the H write) |
+| FC2 bf16, K = 5120, + residual | 28.09 | 0.72 | 10.7 | 38 % | 315 | 11.2 |
+| row passes: layer norm 1, quantise O, layer norm 2 | 3.36 / 1.85 / 3.46 | | | | | |
+
+- The passes are bound by moving the A operand, not by compute. Doubling the MAC work cost +0.4 / +0.3 / +0.25 / 0 ms (QKV / O / FC1 /
+  FC2); removing the MACs changed the time by -0.1 to +0.4 ms. Compute binds only from 4x (QKV 18.3, FC1 29.6, FC2 46.2 ms).
+- The A rate is about 10 GB/s and the same for int8 (128 B segments) and bf16 (8 KB contiguous blocks), so it is not burst length.
+  Measured DDR on this board is 23 GB/s read and 32 GB/s mixed ([peak-and-roofline.md](peak-and-roofline.md)); each shim channel carries
+  4.1 GB/s. The v3 passes re-read A once per output tile and core: 12 unique A streams through 3 columns of shim and memory-tile
+  channels, plus the W broadcast and the output. The standalone design of gemm.md avoids this (A multicast to 4 cores, W slab replayed
+  from the memory tile, 3.8x fewer DDR bytes per core-step).
+- The row passes take 2 to 3.5 ms each where their data volume would give under 1 ms. Part of it is the fixed cost of a launch; not
+  probed separately.
+- A design run alone is 0.3 (design 1) to 2.7 ms (design 2) faster than the same design in the service (host sync, buffer slot swap, wake-up per launch). Summing
+  the separate launches of design 2 gives 59.3 ms against 56.9 ms for one launch, about 0.5 ms per launch in this standalone test.
+- The standalone GEMM of gemm.md is compute-bound; these in-model passes were not.
+- If the traffic were fully hidden (compute-bound at the v3 12-core MAC rate): design 2 56.9 to about 22 ms, design 1 15.3 to about
+  7 ms, about -1.4 s per request (calc).
+
+### E2c-structure passes
+
+The standalone structure (4 columns x 4 cores, A multicast per column through the memory tile, one W slab per core loaded once into
+the memory tile and replayed over 24 token blocks) was rebuilt for the three int8 passes. The core kernel and its epilogue (scales,
+bias, GELU, residual) are the ones the model already used, so only the data movement changed; the int8 sums are exact, so the output
+can be, and was, bit-identical.
+
+| Pass | v3 ms | New ms | Speedup | Bit-identical |
+|---|---|---|---|---|
+| QKV (60 channel tiles, 4 columns with 4 / 4 / 4 / 3 groups) | 12.3 to 12.8 | 4.53 to 5.32 | 2.4 to 2.8x (2.7x in 4 of 5 timings) | yes, Q, K and V, layers 0 / 16 / 31 |
+| FC1 + GELU (5 groups per column) | 18.8 to 20.7 | 9.4 to 10.0 | 2.0x | yes, whole blocked output, layers 0 / 16 / 31 |
+| O-projection + residual (tokens split over columns) | 4.8 to 5.4 | 2.5 to 3.6 | about 1.7x pooled | yes, layers 0 / 16 / 31 |
+
+- Medians of 15 runs, real activations as input, 2 to 3 sessions on the device. QKV and FC1 are the same on all three layers.
+- O-projection is borderline and noisy: minima 2.54 to 2.74 ms on every case, medians drift up to 3.5 ms (the v3 time drifts too), and
+  2 of 7 medians are under 1.6x. Its cost is the residual: the residual tile differs per core while A is multicast, so 4 residual
+  steps per 15 leave 3 of 4 cores idle, and A takes a second transfer per token block.
+- In v3 each A row was streamed 80 times for FC1; here 5 times (about 1.25 times with one column multicasting to all four).
+
+### In the model
+
+The three passes went into the model as a new artifact "v4a" (the QKV and FC1 passes in one extra xclbin, the rest as before; W
+repacked into slab order). Per request, 53 windows each, median, one container, same session:
+
+| Arm | Encoder s | Host CPU s | Chain contexts | Pool slots left / OCR |
+|---|---|---|---|---|
+| v3 | 3.19 | 0.600 | 2 | 3 / on |
+| v4a | 2.90 | 0.620 | 3 | 2 / on |
+| v4 (O-projection in its own context) | 3.03 | 0.640 | 4 | 1 / off |
+
+- v4a output is bit-identical to v3 on 53 of 53 windows, on every layer of 5 windows (160 of 160 tags), and in a pass-by-pass
+  comparison on the same buffers (layers 0, 1, 15, 31). No numerics change, so no text-error gate was needed.
+- Sections per request (ms), v3 to v4a: first design 499 to 349, second design 1905 to 1765, attention 477 unchanged. The QKV and FC1
+  gains are real (-150 and -140 ms) but smaller than the pass timings suggest, because every extra launch costs about 3 ms of fixed
+  cost in the chain (layer norm alone 3.3 ms, layer norm 2 alone 5.6 ms). Splitting O-projection out added 3 launches and lost 126 ms
+  against v4a.
+- Context budget. The device holds 6 hardware contexts. The layout context takes 1; the encoder chain takes 2 (v3), 3 (v4a) or 4
+  (v4); the remaining slots are a pool shared by the bf16 fallback path and the OCR recognition model. At 4 chain contexts the pool is
+  down to 1 slot and the service turns OCR off (it logs "ocr off: ctx budget"). v4a keeps OCR on (tested with OCR loaded; an OCR
+  request was not run), so v4 was not usable and v4a is the variant that fits.
+- Host CPU rose by 0.02 s per request (more launches). A first v4a run fell back to the bf16 path
+  because the artifact manifest lacked a key (3 failed requests); the fixed manifest was re-run and is the one reported.
+- To reach 2.8 s, 0.10 s were missing. Not done: fuse the layer norm into the QKV stream and layer norm 2 into the FC1 stream, which
+  removes 2 launches per layer (about 0.2 s, estimate from the 3 ms per launch).
+
+### FC2
+
+FC2 (bf16, K = 5120, 28 ms in v3 and v4a, half of design 2) was run on the same structure by reusing the O-projection design: tokens
+split over the 4 columns, 8 K-slabs of 10 bf16 steps, a residual chain with a barrier between slabs. This was MISS on speed, and it
+failed the text-error gate, so it was not adopted ("v5", test only).
+
+| | v4a | v5 |
+|---|---|---|
+| FC2 per layer, same buffers, 20 runs, layers 0 / 15 / 31 | 27.9 ms | 17.6 ms (target 15) |
+| encoder per request, 53 windows (client wall median) | 2.908 s | 2.664 s (target 2.4) |
+| chain contexts / OCR | 3 / on | 4 / off |
+| output elements bit-equal to v4a | | 44.8 % |
+| per-layer cosine against v3, each layer fed the v3 input | | min 0.9999853, mean 0.9999878 |
+| text error, 53 windows, 4750 characters | 35 edits, 0.74 % | 54 edits, 1.14 % |
+| delta, paired bootstrap, 95 % interval | | +0.40 pp [-0.04, +0.90] (gate: upper end <= +0.3) |
+
+- Why the numbers differ. v4a runs FC2 as one pass of 80 K steps with an fp32 running sum that is rounded to bf16 once at the end. The
+  8-slab design writes a bf16 partial sum after every slab and continues from it, so the sum is rounded 8 times. The cosine is high,
+  but the text-error gate fails: 19 more edits over 53 windows, spread both ways (one window 0 to 4 edits, others 4 to 0 and 3 to 0).
+  That is within bf16 rounding noise but does not meet the gate.
+- Why 17.6 ms and not 15. The time follows the pass count (about 73 us per pass, 240 passes per column), not compute: the same per-pass
+  cost as FC1 int8 (78 us). Fewer, longer passes need a W slab of more than 14 tiles; 13 tiles already use 464 KB of the 512 KB memory
+  tile.
+- The fourth chain context switched OCR off, which is the constraint violation noted above. The extra 18.6 MB per-layer weight copy
+  moved the helper thread from 91 to 296 ms wall per request; host CPU 0.620 to 0.630 s.
+- fp32 carry (not built). Carrying the fp32 sum across slabs would restore bit-identity, but needs two new core step kinds (load the
+  carry into the accumulator, dump it after a slab; an A tile is 8 KB and the fp32 sum 16 KB, so two steps each), a new W-chain
+  sequence and a new xclbin. A traffic estimate gives about 22 to 25 ms per layer, not 18 or less: two measured points (27.9 ms at 394
+  MB, 17.6 ms at 218 MB) fit 4.9 ms + 0.058 ms per MB (17 GB/s), and the carry design moves about 295 MB. That saves about 0.1 s of the
+  encoder after the extra copy cost, under the 0.15 s that would justify it. The FC2 passes also cannot join the existing QKV/FC1
+  xclbin (its lock initialisation fixes 24 replays and 11 W tiles; FC2 has 20 channel tiles, 5 groups, which do not split over the 4
+  columns with 24 replays), so a 3-context version has no cheap route. These are estimates from the code and two measured points; no
+  hardware run was made.
+
+Takeaways: the v3 in-model passes were limited by A traffic, not MACs; rebuilding the data movement gave 2.0x to 2.7x on the int8
+passes with unchanged output; the gain per request (0.29 s of 3.19 s) is smaller than the pass sums because each extra launch costs
+about 3 ms; and the fourth hardware context is a real cost (OCR off), which is why FC2 stayed on the old path.
+
+## 6. Limits
 
 - The point estimates are small, but the intervals are not tight. The upper end of run A is +0.35 pp, of the Mandarin subset +0.76 pp,
   of run B window 0 only +1.30 pp. The gate rests on the all-window set.
@@ -113,5 +235,7 @@ Results (CER against the CPU transcript):
   they use the CPU encoder in all arms.
 - E3c was measured in run B on 53 windows; it has no 153-window run. The attention kernel numbers on real activations are in
   [attention.md](attention.md) section 5.
+- The v4a time is one run of 53 requests per arm. v4a (and v3) are bit-identical to the E3c output, so the E3c quality gate result
+  carries over; v5 (FC2 on the same structure, section 5) is not and failed its gate.
 - Time varied by up to 0.1 s between runs of the same variant (3.32 to 3.44 s for E3b), because other jobs used the host. The E3c
   median comes from one run of 53 requests.

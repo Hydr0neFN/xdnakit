@@ -20,6 +20,7 @@ NPU launch time per layer (all 20 heads), minimum of 21 launches (median in brac
 | k87: k23 + quadratic exp | 12.95 | 0.890 (calc) | 21.1 (calc) | 0.99998 / n.r. |
 | k119: clamp + quadratic exp | 12.58 | 0.916 (calc) | 21.8 (calc) | 0.99998 / n.r. |
 | k119 + early K release ("split"), minimum of the run, no gain over k119 | 12.53 | 0.919 (calc) | 21.8 (calc) | 0.99998 / n.r. |
+| E3d: k119 + grouped-B mmul (section 6), random data, minimum of 4 runs | 11.02 (11.07 to 11.74) | 1.045 (calc) | 24.8 (calc) | 0.99998 / n.r. |
 | best kernel, stress data (scale 2, one outlier key x6, lazy-rescale branch active) | 18.73 (18.95) | 0.615 | 14.6 | 0.99999 / 0.9992 |
 | tuned kernel with lazy rescale off (standard online softmax) | 29.57 (29.87) | 0.39 | 9.2 | 0.99997 / 0.99986 |
 
@@ -29,7 +30,10 @@ NPU launch time per layer (all 20 heads), minimum of 21 launches (median in brac
   target of 12 ms: MISS (12.53 to 12.58 ms).
 - E3c rows: same shape and reference, 20 heads on 4 columns, minimum of 21 launches. The cosine column shows the minimum over
   heads on random data; the worst-row value is n.r. (not recorded) for these rows. TFLOPS and percent are 11.52 GFLOP divided by the time.
-- Real activations: measured for E3c only (section 5). int8 Q/K: not measured.
+- E3d (section 6) reaches 11.02 to 11.26 ms on random data; the 10 ms stretch target: MISS. The stress and lazy-rescale-off rows
+  below were not repeated with E3d. 11.02 ms is 1.045 TFLOPS (calc), above the published ceiling of about 1.03 TFLOPS quoted in section 4,
+  so that figure is not a bound for this kernel.
+- Real activations: measured for E3c (section 5) and E3d (section 6). int8 Q/K: not measured.
 
 ## 2. Design
 
@@ -185,7 +189,53 @@ saving against the all-parts run divided by 288 (the parts do not add up exactly
 Checks: hardware cosine on random data and on the real activations above. The tile-granular simulation of section 2 was not re-run
 for k119; the hardware output check covers it. int8 Q/K was not tried.
 
-## 6. Open
+## 6. E3d: grouped-B mmul, 11.0 to 11.3 ms per layer
+
+E3d changes the inner mmul loop of the E3c kernel (k119 with early K release). DMA design, memory-tile replay, host buffers and the
+softmax part are unchanged. Time is the minimum of the launches of a run (the number of launches per run is not recorded here);
+20 heads on 4 columns (5 heads per column, 4 cores per head, so all 16 cores carry equal work: 1 head on 1 column takes 2.53 ms, 5
+heads on 4 columns 2.2 ms per head).
+
+### Lever
+
+Bit 128 of the kernel flag word (k119 + 128 = k247): grouped-B mmul. The 4 B vectors of one key step are contiguous in L1 (the host packs each K/V tile as
+[4 groups][8 key blocks][4][32] instead of the earlier order), so the 4x4 mmul block loads A0 to A3 and B0 to B3 with plain vector
+loads. The static inner loop goes from 25 to 16 bundles and the kernel object from 12128 to 11168 B. It saves about 1 us per K/V pair
+(8.7 to about 7.6 us).
+
+| Variant | ms per layer, min (median) | cosine min |
+|---|---|---|
+| E3c baseline k119, same window | 12.57 (13.01) | 0.999984 |
+| E3d, split, random data, 4 runs in 3 windows | 11.02 / 11.09 / 11.24 / 11.26 (11.07 to 11.74) | 0.999984 |
+| E3d, not split, random data | 11.69 (12.20) | 0.999984 |
+| E3d, real activations layer 0 | 11.44 (11.93) | 0.999946 |
+| E3d, real activations layer 16 | 11.52 / 11.56 (12.05) | 0.999981 |
+| E3d, real activations layer 31 | 11.59 / 12.04 (12.11) | 0.999952 |
+
+- Random data: -12 % against the baseline (12.57 to 11.02 ms in the same window). The 10 ms stretch target: MISS.
+- Real activations (fp32 CPU chain as in section 5, not the int8 chain): minima 11.4 to 12.0 ms, medians 11.9 to 12.1 ms. They run 0.3
+  to 0.9 ms above random data; the layer-31 median is marginally above 12.0 ms. The cause is not known. The lazy rescale fires in
+  0.2 % of the row blocks, so it is not that; data-dependent toggling or the exp clamp path are guesses.
+- Cosine against fp32 per head: min 0.99995 on real data (0.999946 / 0.999981 / 0.999952), 0.999984 on random; worst row 0.9996 (layer 31).
+- Other settings (one run each, random data, k247 base with exp unroll 8 and row max unroll 4): loop pragmas (k255) 11.09 ms, exp
+  unroll 16 11.04, row max unroll 2 11.25, exp unroll 4 11.58; all within the +-0.2 ms noise except exp unroll 4. Half-size last key tile (28 of 64 keys valid) would save about 2 %, 0.25 ms; not built.
+- Static budget per K/V pair, now about 6.5k cycles (mm0 about 1530, PV about 1650, exp loop 2640, rest of softmax about 564) against
+  about 7.6 us measured; about 1.2 us per pair is unexplained stall or latency. The exp loop is the largest block (about 35 %): AIE2
+  has no hardware exp2 and the quadratic exp2 takes about 20 cycles per 16 lanes.
+- Ways to 10 ms, not built: fewer exp operations (initialise the accumulator with -m to drop the fp32 subtract, fewer moves and
+  conversions and spills), the mmul prologue and epilogue (23 + 56 bundles around 128 MAC bundles per block), the stall above, and
+  skipping the padded work (2 %).
+
+### In the model
+
+The kernel and the grouped K/V pack replaced E3c in the encoder ("v3" in [end-to-end.md](end-to-end.md) section 5). The encoder
+output is bit-identical to the E3c encoder on 53 of 53 windows and on all 32 layers of 5 windows (0 differing elements; per-layer cosine
+1.000000): the kernel changes the data movement only and the arithmetic order is unchanged. The text error gate (53 windows) gave
++0.00 pp, interval [+0.00, +0.00]; both arms used the same decode input because the encoder outputs were equal.
+Attention per request went from 531 to 480 ms and the pack from 168 to 157 ms; the encoder from 3.263 to 3.198 s (-2.0 %), host CPU
+0.610 to 0.600 s. The kernel alone predicted about 42 ms (1.3 ms x 32 layers); 51 ms was measured. The encoder chain keeps 2 hardware contexts.
+
+## 7. Open
 
 - E3b only: about 0.9 ms to the 15 ms target (reached by E3c). The DMA candidates listed then (64-row Q blocks, K and V on two
   input channels, a merged K/V tile) are not worth building at 12.5 ms because the core is compute-bound (section 5). The 0.4 ms
