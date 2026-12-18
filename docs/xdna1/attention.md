@@ -19,13 +19,13 @@ NPU launch time per layer (all 20 heads), minimum of 21 launches (median in brac
 | k55: + unsigned exp clamp | 13.38 | 0.861 (calc) | 20.5 (calc) | 0.99998 / n.r. |
 | k87: k23 + quadratic exp | 12.95 | 0.890 (calc) | 21.1 (calc) | 0.99998 / n.r. |
 | k119: clamp + quadratic exp | 12.58 | 0.916 (calc) | 21.8 (calc) | 0.99998 / n.r. |
-| **k119 + early K release ("split"), best** | **12.53** | **0.919 (calc)** | **21.8 (calc)** | 0.99998 / n.r. |
+| k119 + early K release ("split"), minimum of the run, no gain over k119 | 12.53 | 0.919 (calc) | 21.8 (calc) | 0.99998 / n.r. |
 | best kernel, stress data (scale 2, one outlier key x6, lazy-rescale branch active) | 18.73 (18.95) | 0.615 | 14.6 | 0.99999 / 0.9992 |
 | tuned kernel with lazy rescale off (standard online softmax) | 29.57 (29.87) | 0.39 | 9.2 | 0.99997 / 0.99986 |
 
 - Reference: fp32 softmax(QK^T / 8)V of the same bf16 inputs; random N(0,1) data; cosine per head over all 20 heads; worst row
   cosine 0.99993; max absolute error 0.004 (first fused design). A re-run gave byte-identical output.
-- Target 15 ms: MISS with the E3b kernel (16.12 ms, about 0.9 ms short); the E3c kernel (section 5) reaches 12.53 ms. The E3c
+- Target 15 ms: MISS with the E3b kernel (16.12 ms, about 0.9 ms short); the E3c kernel (section 5) reaches 12.53 to 12.58 ms. The E3c
   target of 12 ms: MISS (12.53 to 12.58 ms).
 - E3c rows: same shape and reference, 20 heads on 4 columns, minimum of 21 launches. The cosine column shows the minimum over
   heads on random data; the worst-row value is n.r. (not recorded) for these rows. TFLOPS and percent are 11.52 GFLOP divided by the time.
@@ -97,18 +97,20 @@ Ablation (skip one part, c1h1 minimum ms):
 
 ## 4. Where the time goes and bounds
 
+Section 4 describes the first design and the E3b kernel. For the E3c kernel see section 5.
+
 First design, per K/V pair on one core, 15.3 us: QK^T mmul 2.3, exp / P / row sum 5.6, row max 1.25, rescale 0.9, PV mmul 0.35
 (visible part; the rest hides behind the next K tile DMA wait). With all parts skipped the pair takes 5.3 us: the K/V stream floor
 (two 8256 B tiles at 4 B/cycle = 4.0 us plus latency).
 
-Best design: about 12.4 us per pair (c1h1 3.6 ms / 288 pairs). Softmax vector work (exp 3.6 us, row max 1.9) and the QK mmul (1.5 us)
-are serial with the 32-bit DMA stream floor (5.3 us per pair = 7.6 ms per layer) and the 0.4 ms head-load stall. The core is
+E3b kernel: about 12.4 us per pair (c1h1 3.6 ms / 288 pairs). Softmax vector work (exp 3.6 us, row max 1.9) and the QK mmul (1.5 us)
+were assumed serial with the 32-bit DMA stream floor (5.3 us per pair = 7.6 ms per layer) and the 0.4 ms head-load stall; section 5 shows the floor does not bind for E3c. The core is
 compute-bound; DDR use is about 5 GB/s (first design).
 
 - Compute floor of the first design: about 4.6 us (two mmul passes at 128 MAC/cycle) + 4.1 us (exp at 2 ns per element, mlir-air figure)
   per pair = 8.7 us, about 13 ms per layer (0.88 TFLOPS) if mmul and exp do not overlap.
 - Published roofline for fused attention on XDNA1: about 1.03 TFLOPS compute ceiling (Wang et al., arXiv 2609.21264; 16504
-  instructions per 64x64 tile). The best design is at 0.715.
+  instructions per 64x64 tile). The E3b kernel is at 0.715; E3c is at 0.919 (calc, section 5).
 - Reference for the softmax lever: the mlir-air NPU1 change (PR 2066) cut softmax per 64x64 block from 22.1 to 8.2 us and the block
   from 35.3 to 16.9 us.
 
@@ -116,7 +118,7 @@ End to end (4 columns x 5 heads, tuned kernel unroll 4, host numpy, 8 threads), 
 launch 16.7, read + unpack 4.8, serial total 38.0 (the first fused path was 166.1: per-block Python pack 131.4, write 13.4, launch
 20.8, read 0.5). With the host packing layer i+1 while the NPU runs layer i: 20.5 ms per layer (20.15 with the best kernel), bound
 by the host (Q pack and unpack, 9 ms). The K/V-only host work (pack 8.9 + write 2.9 = 11.8 ms) hides behind the NPU time. So the
-end-to-end time with K/V preparation is the NPU time (16.1 ms) when it overlaps and 28 ms when serial.
+end-to-end time with K/V preparation is the E3b NPU time (16.1 ms) when it overlaps and 28 ms when serial.
 
 ## 5. E3c: compute-bound, 12.53 ms per layer
 
@@ -132,14 +134,14 @@ minimum of 21 launches, 20 heads on 4 columns.
 | k55: + unsigned exp clamp | 13.38 | 0.99998 | -0.61; the exp argument is clamped with an unsigned minimum |
 | k87: k23 + quadratic exp, no clamp | 12.95 | 0.99998 | -1.04 against k23; quadratic 2^-f on [-0.5, 0.5], c1 -0.703125, c2 0.240234375, max relative error 2.0e-3 |
 | k119: k23 + clamp + quadratic exp | 12.58 | 0.99998 | -0.37 against k87, -0.80 against k55 |
-| k119 + split ("e") | 12.53 | 0.99998 | early K release: the core frees the K tile after QK^T, before the softmax; 0.05 ms, within noise |
+| k119 + split ("e") | 12.53 | 0.99998 | early K release: the core frees the K tile after QK^T, before the softmax; no gain (12.53 vs 12.58 ms), within noise |
 
 Static exp loop per 32x64 block, in VLIW bundles: 439 (k23), 400 (k55), 367 (k87), 330 (k119). Code size 12.1 KB of 16 KB.
 The variant numbers are bit flags of the kernel build: k87 has the quadratic exp without the clamp, k119 has both. The levers overlap
 (the saving of one depends on which others are on), so the steps are not additive.
 
-Tried without gain (one column, one head, k119): unroll 2 or 4 of the exp loop and row max unroll 2 or 8 are 0 to 8 % slower than
-unroll 8 / row max 4. These timings are noise-limited: the NPU was shared with other jobs and the maximum of a run reached 22 ms.
+Tried without gain (one column, one head; the kernel variant of these runs is not stated in the report): exp loop unroll 2 or 4 and
+row max unroll 2 or 8 are 0 to 8 % slower than unroll 8 / row max 4. These timings are noise-limited: the NPU was shared with other jobs and the maximum of a run reached 22 ms.
 
 ### Real activations
 
@@ -170,8 +172,8 @@ saving against the all-parts run divided by 288 (the parts do not add up exactly
 | without all three (row max, mask, loops, locks left) | 0.51 | 1.75 (time left per pair) |
 
 - The tiny stream is only 4 % faster than the real stream (2.75 against 2.87 ms at k23). The core is compute-bound, not
-  DMA-bound. The earlier "all parts skipped" stream floor of 5.3 us per pair was not additive with the compute and does not bind
-  at this speed.
+  DMA-bound. The earlier "all parts skipped" stream floor of 5.3 us per pair therefore probably does not add to the compute
+  time and does not bind at this speed. This is inferred from the one 2.75 against 2.87 ms comparison, not measured separately.
 - Not built, because they target a DMA bound that does not bind: K and V on two core input channels (all 6 + 6 memory-tile
   channels are in use), 64-row Q blocks (estimated 59.6 KB of L1), a double buffer for the head load (odd BD parity at 24
   prevents it). The head-load stall (0.4 ms per layer) is the most they would save.

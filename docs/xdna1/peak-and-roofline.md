@@ -51,7 +51,7 @@ channels per direction, 16 locks.
 - Driver: for a context of 5 columns the placement code forces the start column to 0 (the comment in the driver source reads
   "Force start from col 0"). A context of 4 columns starts at column 1 (measured: start column 1, width 4). So a 5-column context
   starting at column 0 is the only 5-wide placement, and the driver accepts it. The context width comes from the xclbin
-  partition field `column_width`. Whether the firmware accepts a 5-wide create-context message in general was not checked.
+  partition field `column_width`. The firmware accepted a 5-wide context in this one test; general acceptance was not checked.
 - Test: a design with one core, in virtual column 0, fed by the shim tile and memory tile of virtual column 1 (the int8 GEMM design
   of [gemm.md](gemm.md) cut down to 1 core, K = 1280, 24 row blocks). The xclbin partition was patched to width 5 and the
   context created with start column 0. Output was compared with numpy per tile.

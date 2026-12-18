@@ -10,7 +10,7 @@ ablations, empty-kernel and repeat ladders), single-column timings and host-side
 | [peak-and-roofline.md](peak-and-roofline.md) | Peak numbers with AM020 sources, 16 versus 20 cores (a core in column 0 tested in a 5-column context), measured points, roofline model |
 | [gemm.md](gemm.md) | int8 -> int32 sums 4.44 TOPS, int8 out 4.70 TOPS, bf16 1.95 TFLOPS (earlier design); levers tried, comparison with Taka et al. (arXiv 2512.13282), bounds |
 | [attention.md](attention.md) | Fused flash attention, 20 heads, 12.53 ms per layer (16.12 ms before E3c, 48.9 ms unfused); design, lazy rescale, memory-tile K/V replay, E3c softmax levers, real activations, compute-bound ablation |
-| [end-to-end.md](end-to-end.md) | Whisper-large encoder on the NPU with the int8 GEMM and fused attention: 4.54 s to 3.26 s per 30 s window, host CPU 1.02 s to 0.62 s per request, quality gate (CER against the bf16 path) |
+| [end-to-end.md](end-to-end.md) | Whisper-large encoder on the NPU with the int8 GEMM and fused attention: 4.534 s (mean) to 3.26 s (median) per 30 s window, host CPU 1.02 s to 0.62 s per request, quality gate (CER against the bf16 path) |
 | [dma-rules.md](dma-rules.md) | BD, lock and memory-tile limits met in these designs (hang rules: [../dma-rules.md](../dma-rules.md)) |
 
 Summary against the 16-core peak (8.42 TOPS int8, 4.21 TFLOPS bf16):
@@ -21,9 +21,9 @@ Summary against the 16-core peak (8.42 TOPS int8, 4.21 TFLOPS bf16):
 | int8 -> int8, exact int32 sums | 4.70 TOPS | 6.52 TOPS (8-bit carried partial sums, inferred from the method text p4; not comparable) |
 | bf16 | 1.95 TFLOPS (earlier design, not re-measured) | 3.12 TFLOPS |
 | attention, Whisper-large encoder layer, bf16 | 12.53 ms per layer, 0.919 TFLOPS (calc); 16.12 ms, 0.715 TFLOPS before E3c | none for this shape |
-| Whisper-large encoder, int8 GEMM + fused attention, per 30 s window | 3.26 s (bf16 path 4.54 s); host CPU 0.62 s per request (1.02 s) | none |
+| Whisper-large encoder, int8 GEMM + fused attention, per 30 s window | 3.26 s median (bf16 path 4.534 s mean); host CPU 0.62 s per request (1.02 s) | none |
 
 Status: v0.1 notes. Single machine. The GEMM and attention kernels were measured on random data; the attention kernel (E3c) was also
-checked on real activations of 3 layers, and the whole encoder was checked by text error rate on 153 windows of read speech
-(Mandarin and English, first 30 s chunks only; [end-to-end.md](end-to-end.md) lists the limits). Targets that were not reached are marked
+checked on real activations of 3 layers, and the whole encoder was checked by text error rate: E3b on 153 windows of read speech
+(Mandarin and English), E3c on 53 windows (CI [-0.47, +0.12] pp); first 30 s chunks only; [end-to-end.md](end-to-end.md) lists the limits). Targets that were not reached are marked
 MISS in the pages (int8-out 5.0 TOPS, attention 12 ms with E3c; the earlier 15 ms target was missed by E3b and reached by E3c).

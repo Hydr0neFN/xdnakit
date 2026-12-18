@@ -11,14 +11,15 @@ through the local service that wraps the encoder; they include the host work aro
 
 | Path | Encoder time per 30 s window | Host CPU per request |
 |---|---|---|
-| bf16 on the NPU, first measurement | 4.54 s (53 windows) | 1.02 s (53 requests) |
-| bf16, after host-side fixes (section 3) | 4.27 s (mean, 53 windows) | 0.73 s |
+| bf16 on the NPU, first measurement | 4.534 s (mean, 53 windows) | 1.02 s (53 requests) |
+| bf16, after host-side fixes (section 3) | 4.268 s (mean, 53 windows) | 0.73 s |
 | int8 GEMM + E3b attention, first measurement | 3.39 s (median) | 1.33 s (100 requests) |
 | int8 GEMM + E3b attention, after host-side fixes | 3.38 s (median, min 3.29, max 3.44) | 0.68 s |
 | **int8 GEMM + E3c attention** | **3.26 s (median, min 3.24, max 3.28; 53 windows)** | **0.62 s (53 requests)** |
 
-- Headline: encoder 4.54 s to 3.26 s per window (-28 %, calc), host CPU 1.02 s to 0.62 s per request (-40 %, calc). Both ends are
-  first measurements of the bf16 path; against the bf16 path after the host-side fixes the gain is 4.27 s to 3.26 s and 0.73 s to 0.62 s.
+- Headline: encoder 4.534 s (mean) to 3.26 s (median) per window (-28 %, calc), host CPU 1.02 s to 0.62 s per request (-40 %,
+  calc). The bf16 end is the first measurement of that path; against the bf16 path after the host-side fixes the gain is 4.268 s
+  (mean) to 3.26 s (median) and 0.73 s to 0.62 s. A mean is compared with a median here.
 - Host CPU is the CPU time of the service container (cgroup counter) divided by the number of requests, so it includes every
   thread of the service, not only the encoder.
 - The 0.62 s figure used 2 BLAS threads for the CPU front end. With 1 thread the E3b path used 0.51 s CPU and 3.43 s wall
@@ -29,7 +30,7 @@ through the local service that wraps the encoder; they include the host work aro
 
 Per request, E3b attention, median of 53 requests, wall and CPU ms (the 1-thread front end variant, so the total is 3.43 s, not
 the 3.38 s of section 1). Not listed: copy of input and output (22 ms wall) and 5 ms of small steps. The weight copy runs in a
-helper thread and is not in the rows (111 ms wall, 91 ms CPU).
+helper thread (111 ms wall, 91 ms CPU) and is not a row of its own; the CPU of the pack row includes the helper-thread CPU.
 
 | Section | Wall ms | CPU ms |
 |---|---|---|
@@ -43,8 +44,8 @@ helper thread and is not in the rows (111 ms wall, 91 ms CPU).
 
 - The NPU devices dominate the wall time: the three NPU parts sum to 3.05 s of 3.43 s.
 - With the E3c kernel the attention segment is 0.52 to 0.54 s per request (0.65 s with E3b), and the median total is 3.256 s.
-- The pack of Q, K and V is the largest remaining host item (7.8 ms CPU per layer). It sits on the critical path: it needs the
-  output of the first design and feeds attention.
+- The pack of Q, K and V has the largest CPU in the table (248 ms, 7.8 ms per layer), but this includes the helper-thread CPU, so
+  the pack alone is smaller. It sits on the critical path: it needs the output of the first design and feeds attention.
 - The encoder chain uses 2 hardware contexts (first and second design in one xclbin, attention in another).
 
 ## 3. Host-side changes
@@ -58,7 +59,7 @@ stayed bit-identical in each step (checked on 53 windows).
 - Q, K, V pack and O unpack write straight into the NPU buffers (no copies). The 8-thread pool that used 5x more CPU than wall is gone.
 - The per-layer weight copy runs in one helper thread with two slots; the layer loop waits 1 ms per request for it.
 - bf16 path: f32 to bf16 conversion in AVX2 C (checked against all 2^32 float patterns), layer norm without recomputation: host
-  CPU 1.021 s to 0.727 s per request (-28.8 %), encoder wall 4.534 s to 4.268 s, output bit-identical on 53 windows.
+  CPU 1.021 s to 0.727 s per request (-28.8 %), encoder wall (mean) 4.534 s to 4.268 s, output bit-identical on 53 windows.
 
 ## 4. Quality gate
 
