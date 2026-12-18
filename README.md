@@ -88,6 +88,10 @@ int8 status: the int8 conv path exists and is bit-exact per block. A whole-backb
 NPU has not been done; int8 accuracy for the backbone is simulated on the CPU only (weights int8,
 activations bf16 in the first two stages: 98.2 % agreement with bf16). v0.1 therefore serves bf16.
 
+Large-GEMM and fused-attention measurements on the same machine (int8 4.44 TOPS exact, 4.70 TOPS with int8 out, bf16 1.95 TFLOPS;
+attention 16.12 ms per Whisper-large encoder layer), with the peak, roofline, levers and bounds: [docs/xdna1/](docs/xdna1/README.md).
+That code is not in this repo; the pages report results.
+
 ## Quick start
 
 You need an XDNA1 laptop with the `amdxdna` driver and XRT (`pyxrt` importable), and Python 3 (tested with 3.14).

@@ -1,0 +1,121 @@
+# Fused flash attention on XDNA1 (16 cores)
+
+Shape: 1500 tokens, 20 heads, head dim 64, bf16, non-causal (Whisper-large encoder self-attention). One layer = 11.52 GFLOP.
+Peak: 4.21 TFLOPS bf16 on 16 cores ([peak-and-roofline.md](peak-and-roofline.md)). Machine: one Ryzen 5 7640U, 1028 MHz.
+The code is not in this repository.
+
+## 1. Result
+
+NPU launch time per layer (all 20 heads), minimum of 21 launches (median in brackets):
+
+| Path | ms / layer | TFLOPS | % of 4.21 | cosine min / worst row |
+|---|---|---|---|---|
+| separate QK^T GEMM + softmax + PV (12 GEMM cores + 4 softmax cores, scores through DDR) | 48.9 | 0.236 | 5.6 | |
+| fused, K/V tiled 12x per head on the host | 20.65 (20.75) | 0.555 | 13.2 | 0.99998 / 0.99993 |
+| fused, memory-tile replay, kernel unchanged | 21.14 (21.19) | 0.544 | 12.9 | 0.99998 / 0.99992 |
+| replay + tuned kernel (unroll 4) | 16.61 (16.97) | 0.693 | 16.5 | 0.99998 / 0.99993 |
+| **replay + tuned kernel (unroll 8, row max unroll 4), best** | **16.12 (16.38)** | **0.715** | **17.0** | 0.99998 / 0.99993 |
+| best kernel, stress data (scale 2, one outlier key x6, lazy-rescale branch active) | 18.73 (18.95) | 0.615 | 14.6 | 0.99999 / 0.9992 |
+| tuned kernel with lazy rescale off (standard online softmax) | 29.57 (29.87) | 0.39 | 9.2 | 0.99997 / 0.99986 |
+
+- Reference: fp32 softmax(QK^T / 8)V of the same bf16 inputs; random N(0,1) data; cosine per head over all 20 heads; worst row
+  cosine 0.99993; max absolute error 0.004 (first fused design). A re-run gave byte-identical output.
+- The target was 15 ms; 16.12 ms was not enough (about 0.9 ms short).
+- Not measured: real Whisper activations (scores are larger than N(0,1) data), int8 Q/K.
+
+## 2. Design
+
+- A head's Q rows are cut into 32-row blocks (48 per head). Each column of 4 cores works on 5 heads (4 columns x 5 heads = 20);
+  a core takes one Q block per round, 12 rounds per head.
+- Per column: shim channel 0 -> memory tile -> broadcast of the K/V tile stream to the 4 cores; shim channel 1 -> memory tile -> one
+  4 KB Q tile (32 rows) per core and round; core -> memory tile -> shim one 4 KB bf16 tile per round.
+- K and V of a head are 8 KB B-operand-packed tiles of 64 keys: 24 blocks, padded to 1536 keys; a 64 B header carries the valid
+  key count of the last block (28 valid keys).
+- Per key block a core computes S = Q K^T (32x64, fp32), masks padding, takes the row max, computes P = exp((S - m) / 8) as bf16
+  with the row sums in fp32, then O += P V into an fp32 accumulator in L1. At the end O / l is written as bf16. Scores, accumulator, m
+  and l stay fp32; only P and the mmul operands are bf16. The scale 1/8 is fixed for head dim 64.
+- Matrix multiply: bf16 mmul 4x8x4 in a 4x4 block template; bf16 exp built from bf16 multiplies (`exp_diff16`). Both come from the
+  AMD mlir-air NPU1 attention kernel (programming_examples/flash_attention/kernel_fusion_based, PR 2066, MIT license), copied with attribution.
+- Kernel code 9.2 KB (baseline) to 14.1 KB (best variant) of the 16 KB program memory; L1 use 53 KB of 64 KB.
+
+### Lazy rescale
+
+The reference max m moves only when a row max exceeds it by more than 64 raw score units (so P stays below e^8 and its fp32 sum
+stays exact). That removes almost all accumulator rescales: one head on 4 cores 7.04 -> 4.40 ms (first fused design); for a whole
+layer with the tuned kernel 29.57 -> 16.61 ms (13 ms per layer). Cost with a branch-active outlier key: +2.6 ms per layer
+(18.73 vs 16.12 ms).
+
+### Memory-tile K/V replay
+
+The first fused design re-read the full head once per round of 4 Q blocks, so the host wrote the K/V tiles 12x per head
+(95 MB per layer). Now one 396 KB head is loaded once per column into the 512 KB memory tile and a 12-BD chain re-reads it for each
+Q round. The host K/V buffer fell from 95 MB to 7.9 MB per layer and the buffer write from 13.4 ms to 2.7 ms. Only one head fits the
+memory tile, so there is a 0.4 ms per-layer stall at each head load (no double buffer). A memory-tile BD takes either no lock or one
+acquire and one release, so the replay uses a dummy lock; see [dma-rules.md](dma-rules.md).
+
+A tile-granular lock, DMA and stream simulation checked stream order and deadlock before any hardware run (5 seeds pass; the
+first design's simulator was shown to fail on a mutated expectation; no mutation test of the replay locks).
+
+## 3. Levers tried
+
+One head on one column (c1h1, 288 K/V pairs), minimum ms, noisy: about 0.2 ms between runs.
+
+| Variant | ms | Note |
+|---|---|---|
+| first fused design | 4.40 (earlier run) | |
+| replay base | 4.54 | |
+| zero-init of the QK accumulator | 4.39 | -0.15 |
+| row max in 8 independent chains, alone | 4.53 | -0.01 |
+| exp reorder + unroll 4, alone | 3.69 | -0.85, the largest single lever |
+| all three, unroll 4 ("k7 u4") | 3.60 | |
+| k7, unroll 2 | 3.96 | |
+| k7, unroll 8 | 3.37 | |
+| k7 u4 + row max loop unroll 4 | 3.47 | -0.13 on top of k7 u4 |
+| k7 u8 + row max loop unroll 4 (best layer variant) | 3.72 (median 3.91) | slower than k7 u8 on one column (c1h1 is noisy); this variant gave the best layer time measured |
+| k7 u8 + row max loop unroll 8 | does not link: 832 B over the 16 KB program memory | |
+
+Pragmas (min iteration count on the mmul loops) changed no code size; effect not measured separately. Subset row max was rejected
+(attention sinks). bf16 S or bf16 row max not built: the error grows with |S|; test on real activations first.
+
+Ablation (skip one part, c1h1 minimum ms):
+
+| Removed part | replay base 4.54 | with unroll 4 (3.60) |
+|---|---|---|
+| QK mmul | 3.84 (-0.70) | 3.19 (-0.43) |
+| exp / P / row sum | 2.45 (-2.09) | 2.58 (-1.04) |
+| rescale | 4.41 (-0.13) | 3.69 (+0.06) |
+| PV mmul | 4.34 (-0.20) | 3.55 (-0.08) |
+| row max | 4.03 (-0.51) | 3.07 (-0.56) |
+
+## 4. Where the time goes and bounds
+
+First design, per K/V pair on one core, 15.3 us: QK^T mmul 2.3, exp / P / row sum 5.6, row max 1.25, rescale 0.9, PV mmul 0.35
+(visible part; the rest hides behind the next K tile DMA wait). With all parts skipped the pair takes 5.3 us: the K/V stream floor
+(two 8256 B tiles at 4 B/cycle = 4.0 us plus latency).
+
+Best design: about 12.4 us per pair (c1h1 3.6 ms / 288 pairs). Softmax vector work (exp 3.6 us, row max 1.9) and the QK mmul (1.5 us)
+are serial with the 32-bit DMA stream floor (5.3 us per pair = 7.6 ms per layer) and the 0.4 ms head-load stall. The core is
+compute-bound; DDR use is about 5 GB/s (first design).
+
+- Compute floor of the first design: about 4.6 us (two mmul passes at 128 MAC/cycle) + 4.1 us (exp at 2 ns per element, mlir-air figure)
+  per pair = 8.7 us, about 13 ms per layer (0.88 TFLOPS) if mmul and exp do not overlap.
+- Published roofline for fused attention on XDNA1: about 1.03 TFLOPS compute ceiling (Wang et al., arXiv 2609.21264; 16504
+  instructions per 64x64 tile). The best design is at 0.715.
+- Reference for the softmax lever: the mlir-air NPU1 change (PR 2066) cut softmax per 64x64 block from 22.1 to 8.2 us and the block
+  from 35.3 to 16.9 us.
+
+End to end (4 columns x 5 heads, tuned kernel unroll 4, host numpy, 8 threads), ms: pack K/V 8.9, pack Q 4.7, buffer writes 2.9,
+launch 16.7, read + unpack 4.8, serial total 38.0 (the first fused path was 166.1: per-block Python pack 131.4, write 13.4, launch
+20.8, read 0.5). With the host packing layer i+1 while the NPU runs layer i: 20.5 ms per layer (20.15 with the best kernel), bound
+by the host (Q pack and unpack, 9 ms). The K/V-only host work (pack 8.9 + write 2.9 = 11.8 ms) hides behind the NPU time. So the
+end-to-end time with K/V preparation is the NPU time (16.1 ms) when it overlaps and 28 ms when serial.
+
+## 5. Open
+
+- About 0.9 ms to the 15 ms target. Candidates: 64-row Q blocks (halves K/V stream per FLOP; does not fit in L1 now), K and V on the
+  two core input channels (stream floor 5.3 us per pair), the 0.4 ms head-load stall (memory tile holds one head), a merged K/V tile
+  (+16.5 KB L1 per buffer, does not fit).
+- int8 Q/K not tried. Real Whisper activations not measured; outlier keys cost +2.6 ms.
+- The host packs bf16 with uint32 rounding (finite inputs). A real layer would take bf16 from the previous NPU op, then the pack is a transpose.
+- The debug dump of P first showed cosine 0.348; that was the host unpacking the dump with the output-tile layout. With the A layout
+  the cosine is 0.99999.
