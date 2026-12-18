@@ -1,7 +1,8 @@
 # XDNA1 peak numbers and GEMM roofline
 
 Machine: one Ryzen 5 7640U laptop (Phoenix, `npu1`), 4 columns x 4 compute rows = 16 cores, NPU clock 1028 MHz
-(driver default). Every measured point on these pages was checked against a host (numpy) reference. The code of the
+(driver default). The GEMM and attention outputs of the measured points were checked against a host (numpy) reference; timing-only runs
+(ablations, empty-kernel ladders) and host-side times were not output-checked. The code of the
 GEMM and attention experiments is not in this repository; the pages report what was measured.
 
 ## 1. Peak numbers
@@ -86,7 +87,10 @@ x3840 3.5, x5120 3.7, 1500x5120x1280 about 2.2 (4 split-K launches, host sum not
 
 ![roofline](roofline.png)
 
-The figure is the first-design model of section 4 (fit line) with the measured points. It is superseded in one respect: the
+Caption: the figure shows the first-design model of section 4 (fit line) with its measured points, and for reference the last
+design (star, int8 -> int32 4.44 TOPS) and the published results. The 6.76 TOPS line is the int8-in / int8-out sweep maximum of Taka et al.;
+it carries 8-bit partial sums (inferred from their method text) and is not comparable with exact int32 sums. The like-for-like published
+row is int8 -> int32 at 4.42 TOPS (green). The bf16 line (3.14 TFLOPS) is the same mode as ours. The model is superseded in one respect: the
 "fixed 1.2 ms per launch" in the fit was the whole J=1 launch. The fixed part is about 0.2 ms (host dispatch 0.05 to 0.1 ms,
 runtime-sequence start 0.15 ms); the rest is 1.0 ms per J (time = 0.2 ms + 1.0 ms x J at J = 1, 5, 20, 34).
 Several GEMMs in one launch save 0.2 ms each: at most 16% at J=1, 4% at J=5.

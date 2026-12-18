@@ -12,8 +12,11 @@ Peaks: int8 8.42 TOPS, bf16 4.21 TFLOPS. TOPS = 2 x M x N x K / measured time. T
 | int8 -> int8 (per-channel requant, exact int32 sums, bit-exact vs numpy) | **4.698 TOPS**, 3.571 us/step; repeat 4.686 | split slab, S=12, R=63 | 64x64x128 |
 | bf16 (fp32 accumulate) | **1.95 TFLOPS** (46% of 4.21) | earlier design (before the split slab), J=20 | 64x64x64 |
 
+- Targets: int8 -> int32 4.42 TOPS reached (4.442); int8 out 5.0 TOPS: MISS (4.698).
 - 4.442 TOPS is 52.8% and 4.698 TOPS is 55.8% of the 8.42 peak (calc).
 - Median of 21 launches after 5 warm-ups; noise about 0.5 to 1% inside a run, about 5% between runs of the first designs.
+- Evidence for "exact": the int8 -> int32 path writes bf16, so it is checked through the bf16 output (cosine, 0.9998 element equality);
+  the int8-out path is bit-exact against numpy, which is the stronger check of the exact int32 sums.
 - All output tiles were compared with numpy: int8 -> bf16 cosine >= 0.999999 (bf16 equality 0.9998; the rest differ by one bf16 ulp
   at rounding ties); bf16 GEMM cosine >= 0.999999; int8-out bit-exact.
 - The bf16 number was not re-measured after the int8 work. The bf16 path was not tuned beyond the first design and the
@@ -130,7 +133,8 @@ First-design step decomposition (J=20, R=24, S=10, 4.27 us/step against 3.14 in-
 - Not a factor: DDR bandwidth, launch cost (0.2 ms of 34 ms), kernel schedule (V1 equal).
 
 Last design (3.777 us/step, int8 -> int32): k1 3.10 to 3.14 + epilogue about 0.25 (absent for int8-out) + remaining reload stall about
-0.08 + an unexplained slope loss about 0.4 (not bank conflicts, not the pipelined kernel).
+0.08 + an unexplained slope loss about 0.4 (not bank conflicts, not the pipelined kernel). These estimates add to about 0.07 us/step
+more than the measured 3.777 - 3.12 = 0.66; they are rough, not an exact budget.
 
 Bounds in TOPS:
 - 4.42 TOPS needs 3.80 us/step.

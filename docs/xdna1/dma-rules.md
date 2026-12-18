@@ -18,7 +18,7 @@ added or confirmed: limits that shaped the designs. Every item was met while bui
 
 - BD acquire and release values stay in 1 to 63. The GEMM replay count R is a lock value, so R is at most 63 (M = 63 x 64 = 4032).
 - A memory-tile BD takes either no lock or one acquire plus one release. The K/V replay chain needs a dummy lock to satisfy this.
-- The split slab (2 segments, tile-granular locks) removed most of the slab reload stall (4.011 -> 3.842 us/step at R=63; about
+- The split slab (2 segments, tile-granular locks) removed most of the slab reload stall (3.916 -> 3.842 us/step at R=63, against the memory-tile re-block alone; about
   0.08 us/step of stall is left).
 - Acquire values up to 13 and release values of 4 are verified on hardware ([../dma-rules.md](../dma-rules.md) section 2).
 

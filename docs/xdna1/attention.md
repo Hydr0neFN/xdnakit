@@ -20,7 +20,7 @@ NPU launch time per layer (all 20 heads), minimum of 21 launches (median in brac
 
 - Reference: fp32 softmax(QK^T / 8)V of the same bf16 inputs; random N(0,1) data; cosine per head over all 20 heads; worst row
   cosine 0.99993; max absolute error 0.004 (first fused design). A re-run gave byte-identical output.
-- The target was 15 ms; 16.12 ms was not enough (about 0.9 ms short).
+- Target 15 ms: MISS (16.12 ms, about 0.9 ms short).
 - Not measured: real Whisper activations (scores are larger than N(0,1) data), int8 Q/K.
 
 ## 2. Design
