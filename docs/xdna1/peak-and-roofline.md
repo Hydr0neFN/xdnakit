@@ -29,6 +29,8 @@ Peak = MAC per cycle x 2 x cores x 1.028 GHz:
 | 16 | **8.42 TOPS** | **4.21 TFLOPS** |
 | 20 (5 columns) | 10.5 TOPS | 5.26 TFLOPS |
 
+Measured on 20 cores: 5.549 TOPS int8 (52.7 % of the 20-core peak), see "Using column 0 (20 cores)" in section 2.
+
 At 1.0 GHz the 16-core int8 peak is 8.19 TOPS (calc). Taka et al. (p8) take their peak at 1 GHz; this page uses 1028 MHz.
 
 ## 2. 16 cores or 20
@@ -39,8 +41,9 @@ At 1.0 GHz the 16-core int8 peak is 8.19 TOPS (calc). Taka et al. (p8) take thei
   4 columns (mlir-aie `docs/Devices.md`).
 - The upstream kernel driver sets `.first_col = 1` for `npu1` and `max_tops = 2 * total_col`, so its 10 TOPS figure is the
   5-column (20-core) marketing number (Linux `npu1_regs.c`; amd/xdna-driver).
-- The GEMM and attention designs use 16 cores. The 20-core peak above is arithmetic, not a measurement. No 20-core design was
-  built; what was tested about the fifth column is in the next subsection.
+- The attention and in-model GEMM designs use 16 cores. The 20-core peak above is arithmetic. One stand-alone 20-core GEMM was
+  built and measured with a locally patched toolchain; the single-core test of the fifth column is in the next subsection, the
+  20-core GEMM in "Using column 0 (20 cores)" after it.
 
 ### 20 cores: what was tested
 
@@ -66,17 +69,63 @@ channels per direction, 16 locks.
   noise). Routing the data through the neighbour column cost nothing measurable at this size. "v0" and "v1" are the virtual columns of the design. The physical column of the core was
   inferred (start column 0 and relative addressing in the configuration data), not probed directly.
 - Per core: 0.232 TOPS int8, 44 % of the 0.526 TOPS one-core peak.
-- No 20-core design was built. The mlir-aie 1.5.0 `npu1` device model has 4 columns (the checker rejects column index 4), and its
+- The stock mlir-aie 1.5.0 `npu1` device model has 4 columns (the checker rejects column index 4), and its
   only 5-column model is for the newer AIE2P architecture. A dry compile of the 1-core design for that model gave configuration
   data identical to `npu1` apart from the core program, and an instruction stream that differs in a header byte (device generation
-  3 to 4), the column count (4 to 5) and one field in 2 buffer-descriptor words. It was not run on hardware. A 5-column design needs
-  a patched device table or hand-written configuration data, a column-0 variant of the engine, and 5-column host offsets.
-- Upper bound, not measured: 12 to 16 cores scaled linearly in the GEMM measurements (section 5), so 20 cores of the same design would
-  give at most 20/16 = 1.25x, about 4.8 TOPS from the 3.85 TOPS first-design point, if data feeding keeps up.
-- Not tested: the shim tile DMA of column 0, and the memory tile of column 0 (only a core was). A fifth column would need its own
-  memory tile, an A broadcast from a neighbour shim and a shared W channel, and an output through a free shim channel of a
-  neighbour. Whether this feeding works at full rate is untested.
+  3 to 4), the column count (4 to 5) and one field in 2 buffer-descriptor words. That dry compile was not run on hardware; the
+  patched `npu1` model of the next subsection was.
+- Upper bound at that point: 12 to 16 cores scaled linearly in the GEMM measurements (section 5), so 20 cores of the same design
+  would give at most 20/16 = 1.25x. The next subsection measures 1.249x.
 - A 5-column context uses all 5 columns. No other context (for example a decoder) can run next to it in space, only in turn.
+
+### Using column 0 (20 cores)
+
+The stock `npu1` target model of the toolchain is 4 columns, so a design cannot name column 0 or a fifth column. A local change
+to the toolchain lifts this; it is not an upstream feature and not part of this repository.
+
+- Change: in mlir-aie, `lib/Dialect/AIE/IR/AIEDialect.cpp`, the static model `NPUmodel4col(4)` (a virtualised `npu1` target
+  model of 4 columns) is built with 5 columns instead. With `columns() = 5` the verifier accepts tiles in column index 4, and
+  design column 0 is physical column 0 in a partition of width 5 starting at column 0. The stock checker rejected `aie.tile(4,2)`
+  with "column index (4) must be less than the number of columns in the device (4)"; with the change it accepted `aie.tile(4,x)`,
+  `aie.shim_tile(0,0)`, `aie.tile(0,2)` and a flow between them under `aie.device(npu1)`. The experiment applied the same change as a
+  binary patch of private copies of the three tools (one constant load re-pointed); a source rebuild would be equivalent.
+- Packaging: the patched `aiecc` wrote an empty start-column list in the xclbin partition, so the list was rewritten to `[0]` after
+  the build (partition `column_width` 5, start column 0). The driver then created a context with start column 0 and 5 columns.
+- Column 0 of this device, as measured: its core tile works, its memory tile works as buffer and router when fed from other
+  columns, and its shim DMA does not.
+
+| Probe | Design | Result |
+|---|---|---|
+| pa | core and memory tile of column 0, fed by the shim of column 1 | correct (0 of 1 tiles bad, cosine min 0.9999986), 1.092 ms, 1.086 ms for the 4-column control |
+| pb | the same, with the shim of column 0 as well | hang: the wait on the command timed out after 8 s |
+| g4f | GEMM, columns 1 to 4, 16 cores (control) | correct on all 160 tiles, 4.456 TOPS (best 4.472) |
+| g5f | GEMM, columns 0 to 4, 20 cores, shim of column 0 unused | correct on all 200 tiles, 5.549 TOPS (best 5.568) |
+
+- **Do not use the shim DMA of column 0.** The pb probe hung. The device recovered by itself after waiting about 90 s, without a
+  reboot or a driver reload, and a core test passed afterwards; this is not something to rely on. The toolchain runtime source
+  (`AIERT.cpp`) treats the first column of the device as having no shim tile, which is the probable cause; that was not
+  confirmed. A design with five independent columns, each with its own shim, was therefore not run.
+- Layout g5f: the shim of column 2 reads the A operand once and multicasts it to the 5 memory tiles. The W and output streams
+  of the column-0 cores go through the shim of column 1 (its second channel pair). The N dimension is split over the columns.
+  The reason for the shared stream: a shim has 2 MM2S and 2 S2MM channels, and all 6 S2MM channels of each memory tile are in use.
+- Sizes as for the 4.442 TOPS point (E2c in [gemm.md](gemm.md)): M = 4032, K = 1536 per W slab (12 steps), N = 64 per core with
+  10 groups. Check: cosine >= 0.9999 and bf16 equality against the exact int32 sums scaled, per tile, on all tiles including the
+  column-0 ones (bf16-equal share at least 0.99978).
+- Same window, one process, median of 21 runs:
+
+| Design | Cores | Time per launch | TOPS | % of peak | us / step |
+|---|---|---|---|---|---|
+| g4f (control) | 16 | 28.462 ms | 4.456 | 52.9 | 3.765 |
+| g5f | 20 | 28.570 ms | 5.549 | 52.7 | 3.779 |
+
+- Speed-up g5f over g4f: 1.245 (ideal 1.25); over the 4.442 TOPS E2c figure: 1.249. So the scaling from 16 to 20 cores is close
+  to linear. The 20-core design keeps the same fraction of peak (about 53 %) as the 16-core one, so the time per step (about 3.8 us, the same in both)
+  limits it, not the fifth column. DDR traffic was 186.6 MB per run (6.5 GB/s).
+- Limits: one machine, one run of g5f (no run-to-run spread beyond the 21 runs in the process); the check is the E2c method
+  (cosine plus bf16 equality), not a raw int32 read-out; the shim of column 0 and the independent-column layout were not tested.
+- The in-model passes of the Whisper encoder ([end-to-end.md](end-to-end.md)) do not use 20 cores yet: the context budget of the
+  passes and their data movement (the in-model passes are data-movement bound) were not reworked for 5 columns. The 20-core
+  figure is a stand-alone GEMM, not an encoder time.
 
 ## 3. Measured GEMM points (first design, 16 cores)
 
@@ -140,4 +189,5 @@ Several GEMMs in one launch save 0.2 ms each: at most 16% at J=1, 4% at J=5.
   with the 1.2 ms estimate that section 4 revises).
 - Short replay (R=6) or short slab (S=4) loses the amortisation of the W slab fill and of the epilogue: 2x slower per step.
 - Going from 12 to 16 cores is linear per core (about 0.24 TOPS per core).
+- Going from 16 to 20 cores (column 0 used, shim of column 0 not) is close to linear in the later design: 4.456 to 5.549 TOPS, x1.245 in one window.
 - The limit of the engine is the core kernel and the per-step serial time, not DMA: see [gemm.md](gemm.md) section 5.
