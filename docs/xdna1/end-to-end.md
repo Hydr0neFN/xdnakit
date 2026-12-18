@@ -128,11 +128,12 @@ whole pass, taken from the slope of a repetition ladder (the MAC loop repeated 8
 | row passes: layer norm 1, quantise O, layer norm 2 | 3.36 / 1.85 / 3.46 | | | | | |
 
 - The passes are bound by moving the A operand, not by compute. Doubling the MAC work cost +0.4 / +0.3 / +0.25 / 0 ms (QKV / O / FC1 /
-  FC2); removing the MACs changed the time by -0.1 to +0.4 ms. Compute binds only from 4x (QKV 18.3, FC1 29.6, FC2 46.2 ms).
+  FC2); removing the MACs changed the time by -0.1 to +0.4 ms. Compute was not binding at 2x and starts to bind at 4x (QKV 18.3, FC1 29.6, FC2 46.2 ms).
 - The A rate is about 10 GB/s and the same for int8 (128 B segments) and bf16 (8 KB contiguous blocks), so it is not burst length.
   Measured DDR on this board is 23 GB/s read and 32 GB/s mixed ([peak-and-roofline.md](peak-and-roofline.md)); each shim channel carries
   4.1 GB/s. The v3 passes re-read A once per output tile and core: 12 unique A streams through 3 columns of shim and memory-tile
-  channels, plus the W broadcast and the output. The standalone design of gemm.md avoids this (A multicast to 4 cores, W slab replayed
+  channels, plus the W broadcast and the output. This is the most likely limit (inferred from the hiding test and the comparison with
+  the standalone design, not isolated by an experiment). The standalone design of gemm.md avoids this (A multicast to 4 cores, W slab replayed
   from the memory tile, 3.8x fewer DDR bytes per core-step).
 - The row passes take 2 to 3.5 ms each where their data volume would give under 1 ms. Part of it is the fixed cost of a launch; not
   probed separately.
@@ -151,11 +152,11 @@ can be, and was, bit-identical.
 
 | Pass | v3 ms | New ms | Speedup | Bit-identical |
 |---|---|---|---|---|
-| QKV (60 channel tiles, 4 columns with 4 / 4 / 4 / 3 groups) | 12.3 to 12.8 | 4.53 to 5.32 | 2.4 to 2.8x (2.7x in 4 of 5 timings) | yes, Q, K and V, layers 0 / 16 / 31 |
+| QKV (60 channel tiles, 4 columns with 4 / 4 / 4 / 3 groups) | 12.3 to 12.8 | 4.53 to 5.32 | 2.4x, 2.7x, 2.7x, 2.8x in 4 timings | yes, Q, K and V, layers 0 / 16 / 31 |
 | FC1 + GELU (5 groups per column) | 18.8 to 20.7 | 9.4 to 10.0 | 2.0x | yes, whole blocked output, layers 0 / 16 / 31 |
 | O-projection + residual (tokens split over columns) | 4.8 to 5.4 | 2.5 to 3.6 | about 1.7x pooled | yes, layers 0 / 16 / 31 |
 
-- Medians of 15 runs, real activations as input, 2 to 3 sessions on the device. QKV and FC1 are the same on all three layers.
+- Medians of 15 runs (51 for one O-projection run), real activations as input, 2 to 3 sessions on the device. QKV and FC1 are the same on all three layers.
 - O-projection is borderline and noisy: minima 2.54 to 2.74 ms on every case, medians drift up to 3.5 ms (the v3 time drifts too), and
   2 of 7 medians are under 1.6x. Its cost is the residual: the residual tile differs per core while A is multicast, so 4 residual
   steps per 15 leave 3 of 4 cores idle, and A takes a second transfer per token block.
@@ -172,8 +173,8 @@ repacked into slab order). Per request, 53 windows each, median, one container, 
 | v4a | 2.90 | 0.620 | 3 | 2 / on |
 | v4 (O-projection in its own context) | 3.03 | 0.640 | 4 | 1 / off |
 
-- v4a output is bit-identical to v3 on 53 of 53 windows, on every layer of 5 windows (160 of 160 tags), and in a pass-by-pass
-  comparison on the same buffers (layers 0, 1, 15, 31). No numerics change, so no text-error gate was needed.
+- v4a output is bit-identical to v3 on 53 of 53 windows (v4 as well). The per-layer check (160 of 160 tags on 5 windows) and the
+  pass-by-pass comparison on the same buffers (layers 0, 1, 15, 31) were run on v4, which shares the QKV and FC1 passes. No numerics change, so no text-error gate was needed.
 - Sections per request (ms), v3 to v4a: first design 499 to 349, second design 1905 to 1765, attention 477 unchanged. The QKV and FC1
   gains are real (-150 and -140 ms) but smaller than the pass timings suggest, because every extra launch costs about 3 ms of fixed
   cost in the chain (layer norm alone 3.3 ms, layer norm 2 alone 5.6 ms). Splitting O-projection out added 3 launches and lost 126 ms
@@ -221,7 +222,7 @@ failed the text-error gate, so it was not adopted ("v5", test only).
   columns with 24 replays), so a 3-context version has no cheap route. These are estimates from the code and two measured points; no
   hardware run was made.
 
-Takeaways: the v3 in-model passes were limited by A traffic, not MACs; rebuilding the data movement gave 2.0x to 2.7x on the int8
+Takeaways: the v3 in-model passes were limited by A traffic, not MACs; rebuilding the data movement gave 1.7x to 2.8x on the int8
 passes with unchanged output; the gain per request (0.29 s of 3.19 s) is smaller than the pass sums because each extra launch costs
 about 3 ms; and the fourth hardware context is a real cost (OCR off), which is why FC2 stayed on the old path.
 

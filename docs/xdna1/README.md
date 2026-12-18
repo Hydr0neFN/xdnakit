@@ -10,7 +10,7 @@ ablations, empty-kernel and repeat ladders), single-column timings and host-side
 | [peak-and-roofline.md](peak-and-roofline.md) | Peak numbers with AM020 sources, 16 versus 20 cores (a core in column 0 tested in a 5-column context), measured points, roofline model |
 | [gemm.md](gemm.md) | int8 -> int32 sums 4.44 TOPS, int8 out 4.70 TOPS, bf16 1.95 TFLOPS (earlier design); levers tried, comparison with Taka et al. (arXiv 2512.13282), bounds |
 | [attention.md](attention.md) | Fused flash attention, 20 heads, 11.0 ms per layer on random data, 11.9 to 12.1 ms median on real activations (12.53 ms with E3c, 16.12 ms before, 48.9 ms unfused); design, lazy rescale, memory-tile K/V replay, E3c softmax levers, E3d grouped-B mmul, real activations, compute-bound ablation |
-| [end-to-end.md](end-to-end.md) | Whisper-large encoder on the NPU with the int8 GEMM and fused attention: 4.534 s (mean) to 2.90 s (median) per 30 s window, host CPU 1.02 s to 0.62 s per request, data-movement accounting of the in-model GEMM passes (A-traffic bound; E2c-structure passes 2.0x to 2.7x, FC2 attempt and why it was not adopted), quality gate (CER against the bf16 path) |
+| [end-to-end.md](end-to-end.md) | Whisper-large encoder on the NPU with the int8 GEMM and fused attention: 4.534 s (mean) to 2.90 s (median) per 30 s window, host CPU 1.02 s to 0.62 s per request, data-movement accounting of the in-model GEMM passes (A-traffic bound; E2c-structure passes 1.7x to 2.8x, FC2 attempt and why it was not adopted), quality gate (CER against the bf16 path) |
 | [dma-rules.md](dma-rules.md) | BD, lock and memory-tile limits met in these designs (hang rules: [../dma-rules.md](../dma-rules.md)) |
 
 Summary against the 16-core peak (8.42 TOPS int8, 4.21 TFLOPS bf16):
