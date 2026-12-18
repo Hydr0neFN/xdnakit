@@ -39,7 +39,44 @@ At 1.0 GHz the 16-core int8 peak is 8.19 TOPS (calc). Taka et al. (p8) take thei
   4 columns (mlir-aie `docs/Devices.md`).
 - The upstream kernel driver sets `.first_col = 1` for `npu1` and `max_tops = 2 * total_col`, so its 10 TOPS figure is the
   5-column (20-core) marketing number (Linux `npu1_regs.c`; amd/xdna-driver).
-- This work uses 16 cores. The 20-core peak above is arithmetic, not a measurement. The fifth column was not enabled or tried.
+- The GEMM and attention designs use 16 cores. The 20-core peak above is arithmetic, not a measurement. No 20-core design was
+  built; what was tested about the fifth column is in the next subsection.
+
+### 20 cores: what was tested
+
+Device data read from the driver (query of the AIE metadata): 5 columns, 6 rows (4 core rows, 1 memory-tile row, 1 shim row), so 20
+core tiles. Core tile: 2 DMA channels per direction, 16 locks. Memory tile: 6 channels per direction, 64 locks. Shim tile: 2
+channels per direction, 16 locks.
+
+- Driver: for a context of 5 columns the placement code forces the start column to 0 (the comment in the driver source reads
+  "Force start from col 0"). A context of 4 columns starts at column 1 (measured: start column 1, width 4). So a 5-column context
+  starting at column 0 is the only 5-wide placement, and the driver accepts it. The context width comes from the xclbin
+  partition field `column_width`. Whether the firmware accepts a 5-wide create-context message in general was not checked.
+- Test: a design with one core, in virtual column 0, fed by the shim tile and memory tile of virtual column 1 (the int8 GEMM design
+  of [gemm.md](gemm.md) cut down to 1 core, K = 1280, 24 row blocks). The xclbin partition was patched to width 5 and the
+  context created with start column 0. Output was compared with numpy per tile.
+
+| Run | Context (start, width) | Core / shim + memory tile column | Bad tiles | Cosine min | Median time | Min time |
+|---|---|---|---|---|---|---|
+| 4-column control | 1, 4 | v0 / v0 | 0 of 1 | 0.9999986 | 1.0860 ms | 1.0704 ms |
+| 4-column, core fed from the neighbour column | 1, 4 | v0 / v1 | 0 of 1 | 0.9999986 | 1.0871 ms | 1.0737 ms |
+| 5-column context, patched | 0, 5 | v0 (physical column 0) / v1 | 0 of 1 | 0.9999986 | 1.0907 ms | 1.0839 ms |
+
+- A core in column 0 ran correctly in a 5-column context. The time was 1.091 ms against 1.086 ms for the 4-column control (+0.3 %,
+  noise). Routing the data through the neighbour column cost nothing measurable at this size. "v0" and "v1" are the virtual columns of the design. The physical column of the core was
+  inferred (start column 0 and relative addressing in the configuration data), not probed directly.
+- Per core: 0.232 TOPS int8, 44 % of the 0.526 TOPS one-core peak.
+- No 20-core design was built. The mlir-aie 1.5.0 `npu1` device model has 4 columns (the checker rejects column index 4), and its
+  only 5-column model is for the newer AIE2P architecture. A dry compile of the 1-core design for that model gave configuration
+  data identical to `npu1` apart from the core program, and an instruction stream that differs in a header byte (device generation
+  3 to 4), the column count (4 to 5) and one field in 2 buffer-descriptor words. It was not run on hardware. A 5-column design needs
+  a patched device table or hand-written configuration data, a column-0 variant of the engine, and 5-column host offsets.
+- Upper bound, not measured: 12 to 16 cores scaled linearly in the GEMM measurements (section 5), so 20 cores of the same design would
+  give at most 20/16 = 1.25x, about 4.8 TOPS from the 3.85 TOPS first-design point, if data feeding keeps up.
+- Not tested: the shim tile DMA of column 0, and the memory tile of column 0 (only a core was). A fifth column would need its own
+  memory tile, an A broadcast from a neighbour shim and a shared W channel, and an output through a free shim channel of a
+  neighbour. Whether this feeding works at full rate is untested.
+- A 5-column context uses all 5 columns. No other context (for example a decoder) can run next to it in space, only in turn.
 
 ## 3. Measured GEMM points (first design, 16 cores)
 

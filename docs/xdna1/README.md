@@ -7,9 +7,10 @@ ablations, empty-kernel and repeat ladders), single-column timings and host-side
 
 | Page | Content |
 |---|---|
-| [peak-and-roofline.md](peak-and-roofline.md) | Peak numbers with AM020 sources, 16 versus 20 cores, measured points, roofline model |
+| [peak-and-roofline.md](peak-and-roofline.md) | Peak numbers with AM020 sources, 16 versus 20 cores (a core in column 0 tested in a 5-column context), measured points, roofline model |
 | [gemm.md](gemm.md) | int8 -> int32 sums 4.44 TOPS, int8 out 4.70 TOPS, bf16 1.95 TFLOPS (earlier design); levers tried, comparison with Taka et al. (arXiv 2512.13282), bounds |
-| [attention.md](attention.md) | Fused flash attention, 20 heads, 16.12 ms per layer (48.9 ms before); design, lazy rescale, memory-tile K/V replay, bounds |
+| [attention.md](attention.md) | Fused flash attention, 20 heads, 12.53 ms per layer (16.12 ms before E3c, 48.9 ms unfused); design, lazy rescale, memory-tile K/V replay, E3c softmax levers, real activations, compute-bound ablation |
+| [end-to-end.md](end-to-end.md) | Whisper-large encoder on the NPU with the int8 GEMM and fused attention: 4.54 s to 3.26 s per 30 s window, host CPU 1.02 s to 0.62 s per request, quality gate (CER against the bf16 path) |
 | [dma-rules.md](dma-rules.md) | BD, lock and memory-tile limits met in these designs (hang rules: [../dma-rules.md](../dma-rules.md)) |
 
 Summary against the 16-core peak (8.42 TOPS int8, 4.21 TFLOPS bf16):
@@ -19,7 +20,10 @@ Summary against the 16-core peak (8.42 TOPS int8, 4.21 TFLOPS bf16):
 | int8 -> int32 sums, bf16 output, K=1536 per slab | 4.44 TOPS (4.37 at a K=1280 slab) | 4.42 TOPS, int32 output, K=4224 (same accumulator class; shapes differ) |
 | int8 -> int8, exact int32 sums | 4.70 TOPS | 6.52 TOPS (8-bit carried partial sums, inferred from the method text p4; not comparable) |
 | bf16 | 1.95 TFLOPS (earlier design, not re-measured) | 3.12 TFLOPS |
-| attention, Whisper-large encoder layer, bf16 | 16.12 ms per layer, 0.715 TFLOPS | none for this shape |
+| attention, Whisper-large encoder layer, bf16 | 12.53 ms per layer, 0.919 TFLOPS (calc); 16.12 ms, 0.715 TFLOPS before E3c | none for this shape |
+| Whisper-large encoder, int8 GEMM + fused attention, per 30 s window | 3.26 s (bf16 path 4.54 s); host CPU 0.62 s per request (1.02 s) | none |
 
-Status: v0.1 notes. Single machine, random test data, no real-model accuracy test of the GEMM or attention kernels. Targets that were
-not reached are marked MISS in the pages (int8-out 5.0 TOPS, attention 15 ms).
+Status: v0.1 notes. Single machine. The GEMM and attention kernels were measured on random data; the attention kernel (E3c) was also
+checked on real activations of 3 layers, and the whole encoder was checked by text error rate on 153 windows of read speech
+(Mandarin and English, first 30 s chunks only; [end-to-end.md](end-to-end.md) lists the limits). Targets that were not reached are marked
+MISS in the pages (int8-out 5.0 TOPS, attention 12 ms with E3c; the earlier 15 ms target was missed by E3b and reached by E3c).

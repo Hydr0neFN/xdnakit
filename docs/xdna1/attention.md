@@ -14,14 +14,22 @@ NPU launch time per layer (all 20 heads), minimum of 21 launches (median in brac
 | fused, K/V tiled 12x per head on the host | 20.65 (20.75) | 0.555 | 13.2 | 0.99998 / 0.99993 |
 | fused, memory-tile replay, kernel unchanged | 21.14 (21.19) | 0.544 | 12.9 | 0.99998 / 0.99992 |
 | replay + tuned kernel (unroll 4) | 16.61 (16.97) | 0.693 | 16.5 | 0.99998 / 0.99993 |
-| **replay + tuned kernel (unroll 8, row max unroll 4), best** | **16.12 (16.38)** | **0.715** | **17.0** | 0.99998 / 0.99993 |
+| replay + tuned kernel (unroll 8, row max unroll 4), "E3b" | 16.12 (16.38) | 0.715 | 17.0 | 0.99998 / 0.99993 |
+| E3c k23: E3b + int32 row max | 13.99 | 0.823 (calc) | 19.6 (calc) | 0.99998 / n.r. |
+| k55: + unsigned exp clamp | 13.38 | 0.861 (calc) | 20.5 (calc) | 0.99998 / n.r. |
+| k87: k23 + quadratic exp | 12.95 | 0.890 (calc) | 21.1 (calc) | 0.99998 / n.r. |
+| k119: clamp + quadratic exp | 12.58 | 0.916 (calc) | 21.8 (calc) | 0.99998 / n.r. |
+| **k119 + early K release ("split"), best** | **12.53** | **0.919 (calc)** | **21.8 (calc)** | 0.99998 / n.r. |
 | best kernel, stress data (scale 2, one outlier key x6, lazy-rescale branch active) | 18.73 (18.95) | 0.615 | 14.6 | 0.99999 / 0.9992 |
 | tuned kernel with lazy rescale off (standard online softmax) | 29.57 (29.87) | 0.39 | 9.2 | 0.99997 / 0.99986 |
 
 - Reference: fp32 softmax(QK^T / 8)V of the same bf16 inputs; random N(0,1) data; cosine per head over all 20 heads; worst row
   cosine 0.99993; max absolute error 0.004 (first fused design). A re-run gave byte-identical output.
-- Target 15 ms: MISS (16.12 ms, about 0.9 ms short).
-- Not measured: real Whisper activations (scores are larger than N(0,1) data), int8 Q/K.
+- Target 15 ms: MISS with the E3b kernel (16.12 ms, about 0.9 ms short); the E3c kernel (section 5) reaches 12.53 ms. The E3c
+  target of 12 ms: MISS (12.53 to 12.58 ms).
+- E3c rows: same shape and reference, 20 heads on 4 columns, minimum of 21 launches. The cosine column shows the minimum over
+  heads on random data; the worst-row value is n.r. (not recorded) for these rows. TFLOPS and percent are 11.52 GFLOP divided by the time.
+- Real activations: measured for E3c only (section 5). int8 Q/K: not measured.
 
 ## 2. Design
 
@@ -110,12 +118,77 @@ launch 16.7, read + unpack 4.8, serial total 38.0 (the first fused path was 166.
 by the host (Q pack and unpack, 9 ms). The K/V-only host work (pack 8.9 + write 2.9 = 11.8 ms) hides behind the NPU time. So the
 end-to-end time with K/V preparation is the NPU time (16.1 ms) when it overlaps and 28 ms when serial.
 
-## 5. Open
+## 5. E3c: compute-bound, 12.53 ms per layer
 
-- About 0.9 ms to the 15 ms target. Candidates: 64-row Q blocks (halves K/V stream per FLOP; does not fit in L1 now), K and V on the
-  two core input channels (stream floor 5.3 us per pair), the 0.4 ms head-load stall (memory tile holds one head), a merged K/V tile
-  (+16.5 KB L1 per buffer, does not fit).
-- int8 Q/K not tried. Real Whisper activations not measured; outlier keys cost +2.6 ms.
+E3c is the E3b kernel with changes in the softmax part only. Layout, memory-tile replay and host buffers are unchanged. Time is the
+minimum of 21 launches, 20 heads on 4 columns.
+
+### Levers
+
+| Variant | ms per layer | cosine min | Change |
+|---|---|---|---|
+| E3b (k7) | 16.12 | 0.99998 | baseline |
+| k23: int32 row max | 13.99 | 0.99998 | -2.13; row max in 32-bit integer compare (`vmax_lt.s32`) instead of fp32 |
+| k55: + unsigned exp clamp | 13.38 | 0.99998 | -0.61; the exp argument is clamped with an unsigned minimum |
+| k87: k23 + quadratic exp, no clamp | 12.95 | 0.99998 | -1.04 against k23; quadratic 2^-f on [-0.5, 0.5], c1 -0.703125, c2 0.240234375, max relative error 2.0e-3 |
+| k119: k23 + clamp + quadratic exp | 12.58 | 0.99998 | -0.37 against k87, -0.80 against k55 |
+| k119 + split ("e") | 12.53 | 0.99998 | early K release: the core frees the K tile after QK^T, before the softmax; 0.05 ms, within noise |
+
+Static exp loop per 32x64 block, in VLIW bundles: 439 (k23), 400 (k55), 367 (k87), 330 (k119). Code size 12.1 KB of 16 KB.
+The variant numbers are bit flags of the kernel build: k87 has the quadratic exp without the clamp, k119 has both. The levers overlap
+(the saving of one depends on which others are on), so the steps are not additive.
+
+Tried without gain (one column, one head, k119): unroll 2 or 4 of the exp loop and row max unroll 2 or 8 are 0 to 8 % slower than
+unroll 8 / row max 4. These timings are noise-limited: the NPU was shared with other jobs and the maximum of a run reached 22 ms.
+
+### Real activations
+
+K, Q and V of layers 0, 16 and 31 of the Whisper-large-based model in [end-to-end.md](end-to-end.md), from an fp32 CPU chain (not the
+int8 chain), k119:
+
+| Layer | ms per layer | cosine min | worst row cosine |
+|---|---|---|---|
+| 0 | 13.07 | 0.999946 | 0.9999 |
+| 16 | 12.89 | 0.999981 | 0.9998 |
+| 31 | 13.04 | 0.999952 | 0.9996 |
+
+- Lazy rescale fires in 0.21 % / 0.18 % / 0.05 % of the row blocks (layer 0 / 16 / 31), and in 0.5 % of the 32-row blocks when any row
+  counts. No rescale cost is visible. The largest raw score magnitude was 271 / 110 / 219 (random data: far below).
+- Real-data timing is 0.3 to 0.5 ms above random data. Shared-host noise was not separated from a data effect.
+
+### Compute-bound
+
+Ablation on one column, one head, k119, headers-only K/V stream ("tiny", 288 K/V pairs), minimum ms; "us per pair" is the
+saving against the all-parts run divided by 288 (the parts do not add up exactly):
+
+| Run | ms | us per pair |
+|---|---|---|
+| all parts | 2.51 | 8.7 |
+| without QK mmul | 2.06 | 1.6 |
+| without exp / P / row sum | 1.80 | 2.5 |
+| without PV mmul | 1.91 | 2.1 |
+| without all three (row max, mask, loops, locks left) | 0.51 | 1.75 (time left per pair) |
+
+- The tiny stream is only 4 % faster than the real stream (2.75 against 2.87 ms at k23). The core is compute-bound, not
+  DMA-bound. The earlier "all parts skipped" stream floor of 5.3 us per pair was not additive with the compute and does not bind
+  at this speed.
+- Not built, because they target a DMA bound that does not bind: K and V on two core input channels (all 6 + 6 memory-tile
+  channels are in use), 64-row Q blocks (estimated 59.6 KB of L1), a double buffer for the head load (odd BD parity at 24
+  prevents it). The head-load stall (0.4 ms per layer) is the most they would save.
+- Compute levers left (estimate, not built): bf16 S with the subtract fused into exp (the fp32 subtract and convert is emulated), a
+  cheaper PV accumulate (2.1 us against 1.6 us for QK^T), skipping padded work (last key block has 28 of 64 keys, the 48th Q
+  block is padded: 1500 of 1536 rows, 2.4 %). About 0.4 us per pair would give 12.0 ms.
+- Against the published ceiling of about 1.03 TFLOPS (section 4), 12.53 ms is 0.919 TFLOPS (calc).
+
+Checks: hardware cosine on random data and on the real activations above. The tile-granular simulation of section 2 was not re-run
+for k119; the hardware output check covers it. int8 Q/K was not tried.
+
+## 6. Open
+
+- E3b only: about 0.9 ms to the 15 ms target (reached by E3c). The DMA candidates listed then (64-row Q blocks, K and V on two
+  input channels, a merged K/V tile) are not worth building at 12.5 ms because the core is compute-bound (section 5). The 0.4 ms
+  head-load stall remains (memory tile holds one head).
+- int8 Q/K not tried. Outlier keys cost +2.6 ms with the E3b kernel; the E3c lazy-rescale rate on real activations is in section 5.
 - The host packs bf16 with uint32 rounding (finite inputs). A real layer would take bf16 from the previous NPU op, then the pack is a transpose.
 - The debug dump of P first showed cosine 0.348; that was the host unpacking the dump with the output-tile layout. With the A layout
   the cosine is 0.99999.
