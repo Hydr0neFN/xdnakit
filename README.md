@@ -88,9 +88,10 @@ int8 status: the int8 conv path exists and is bit-exact per block. A whole-backb
 NPU has not been done; int8 accuracy for the backbone is simulated on the CPU only (weights int8,
 activations bf16 in the first two stages: 98.2 % agreement with bf16). v0.1 therefore serves bf16.
 
-Large-GEMM and fused-attention measurements on the same machine (int8 4.44 TOPS with int32 sums and bf16 output, 4.70 TOPS with int8 out, bf16 1.95 TFLOPS from an earlier design, not re-measured; 5.55 TOPS int8 on 20 cores, a stand-alone GEMM that uses column 0 of the array with a locally patched toolchain and not the shim DMA of column 0, 1.25x the 16-core run in the same window; the in-model passes do not use 20 cores yet;
+Large-GEMM and fused-attention measurements on the same machine (int8 4.44 TOPS with int32 sums and bf16 output, 4.70 TOPS with int8 out, bf16 1.95 TFLOPS from an earlier design, not re-measured;
 attention 11.0 ms per Whisper-large encoder layer on random data, 12.53 ms before the E3d kernel; Whisper-large encoder end to end 2.90 s per 30 s window, 3.20 s before the data-movement rework of the GEMM passes (3.26 s with E3c)), with the peak, roofline,
 levers and bounds: [docs/xdna1/](docs/xdna1/README.md).
+A stand-alone int8 GEMM on all 20 cores (column 0 included, with a locally patched toolchain; the shim DMA of column 0 is avoided because the one probe that used it hung) reaches 5.55 TOPS, 1.245x a 16-core run in the same test session; the encoder passes do not use 20 cores yet.
 That code is not in this repo; the pages report results.
 
 ## Quick start

@@ -88,11 +88,11 @@ to the toolchain lifts this; it is not an upstream feature and not part of this 
   design column 0 is physical column 0 in a partition of width 5 starting at column 0. The stock checker rejected `aie.tile(4,2)`
   with "column index (4) must be less than the number of columns in the device (4)"; with the change it accepted `aie.tile(4,x)`,
   `aie.shim_tile(0,0)`, `aie.tile(0,2)` and a flow between them under `aie.device(npu1)`. The experiment applied the same change as a
-  binary patch of private copies of the three tools (one constant load re-pointed); a source rebuild would be equivalent.
+  binary patch of private copies of the three tools (one constant load re-pointed); a source rebuild is the expected equivalent but was not tried.
 - Packaging: the patched `aiecc` wrote an empty start-column list in the xclbin partition, so the list was rewritten to `[0]` after
   the build (partition `column_width` 5, start column 0). The driver then created a context with start column 0 and 5 columns.
-- Column 0 of this device, as measured: its core tile works, its memory tile works as buffer and router when fed from other
-  columns, and its shim DMA does not.
+- Column 0 of this device, as measured: its core tile works and its memory tile works as buffer and router when fed from other
+  columns (probe pa and design g5f). The one probe that used the shim DMA of column 0 (pb) hung.
 
 | Probe | Design | Result |
 |---|---|---|
@@ -110,7 +110,7 @@ to the toolchain lifts this; it is not an upstream feature and not part of this 
   The reason for the shared stream: a shim has 2 MM2S and 2 S2MM channels, and all 6 S2MM channels of each memory tile are in use.
 - Sizes as for the 4.442 TOPS point (E2c in [gemm.md](gemm.md)): M = 4032, K = 1536 per W slab (12 steps), N = 64 per core with
   10 groups. Check: cosine >= 0.9999 and bf16 equality against the exact int32 sums scaled, per tile, on all tiles including the
-  column-0 ones (bf16-equal share at least 0.99978).
+  column-0 ones (bf16-equal share at least 0.9997 in both designs).
 - Same window, one process, median of 21 runs:
 
 | Design | Cores | Time per launch | TOPS | % of peak | us / step |
@@ -118,14 +118,13 @@ to the toolchain lifts this; it is not an upstream feature and not part of this 
 | g4f (control) | 16 | 28.462 ms | 4.456 | 52.9 | 3.765 |
 | g5f | 20 | 28.570 ms | 5.549 | 52.7 | 3.779 |
 
-- Speed-up g5f over g4f: 1.245 (ideal 1.25); over the 4.442 TOPS E2c figure: 1.249. So the scaling from 16 to 20 cores is close
+- Speed-up g5f over g4f, the same-window 16-core control: 1.245 (ideal 1.25). Over the earlier 4.442 TOPS E2c point: 1.249. So the scaling from 16 to 20 cores is close
   to linear. The 20-core design keeps the same fraction of peak (about 53 %) as the 16-core one, so the time per step (about 3.8 us, the same in both)
   limits it, not the fifth column. DDR traffic was 186.6 MB per run (6.5 GB/s).
 - Limits: one machine, one run of g5f (no run-to-run spread beyond the 21 runs in the process); the check is the E2c method
   (cosine plus bf16 equality), not a raw int32 read-out; the shim of column 0 and the independent-column layout were not tested.
-- The in-model passes of the Whisper encoder ([end-to-end.md](end-to-end.md)) do not use 20 cores yet: the context budget of the
-  passes and their data movement (the in-model passes are data-movement bound) were not reworked for 5 columns. The 20-core
-  figure is a stand-alone GEMM, not an encoder time.
+- The in-model passes of the Whisper encoder ([end-to-end.md](end-to-end.md)) do not use 20 cores yet: they are data-movement
+  bound and were not reworked for 5 columns. The 20-core figure is a stand-alone GEMM, not an encoder time.
 
 ## 3. Measured GEMM points (first design, 16 cores)
 
