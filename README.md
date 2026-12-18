@@ -131,6 +131,8 @@ curl -s localhost:8080/v1/ocr -H 'content-type: image/png' --data-binary @page.p
 The server listens on 127.0.0.1 only unless you pass `--host`. It has no authentication; do not
 expose it. Details of the endpoints: [docs/api.md](docs/api.md). Examples: [examples/](examples/).
 
+- [examples/qwen3-embedding/](examples/qwen3-embedding/): Qwen3-Embedding-0.6B (bf16) text embeddings on the NPU with `transformer/` and `kernels/aie2/transformer/`.
+
 Tests that need no NPU: `python -m pytest -q tests` (CPU planner, functional simulator, server with
 a fake backend, pre/post-processing; `tests/test_heron_real.py` also runs when `HERON_MODEL_DIR`
 points at the downloaded model).

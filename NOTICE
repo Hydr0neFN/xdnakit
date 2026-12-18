@@ -4,8 +4,10 @@ Original project by Hydr0neFN: https://github.com/Hydr0neFN
 
 Licensed under the Apache License, Version 2.0 (see LICENSE). Redistributions must keep this NOTICE file
 and the copyright notices, and must mark the files they changed (Apache-2.0 section 4).
-The files kernels/aie2/conv_i8.cc, kernels/aie2/conv_bf16.h, ocr/kernels/conv_ocr.cc, ocr/kernels/conv_ocr.h and ocr/gelu_lut.py are derived from mlir-aie and keep
-Apache-2.0 WITH LLVM-exception and the AMD copyright line (text: LICENSES/LLVM-exception.txt).
+The files kernels/aie2/conv_i8.cc, kernels/aie2/conv_bf16.h, kernels/aie2/transformer/gemm_tfm.cc,
+kernels/aie2/transformer/rowop_tfm.cc, kernels/aie2/transformer/conv_tfm.h, kernels/aie2/transformer/ln_vendor.h,
+kernels/aie2/transformer/vendor/common/bf16_limbs.h, ocr/kernels/conv_ocr.cc, ocr/kernels/conv_ocr.h and ocr/gelu_lut.py
+are derived from mlir-aie and keep Apache-2.0 WITH LLVM-exception and the AMD copyright line (text: LICENSES/LLVM-exception.txt).
 
 This product includes or is derived from the following third-party work.
 
@@ -56,6 +58,20 @@ This product includes or is derived from the following third-party work.
 8. Python packages used by the server and tests, each under its own license and installed from
    PyPI: numpy, Pillow, FastAPI, Starlette, uvicorn, httpx, pytest, onnxruntime, opencv-python-headless, onnx (the OCR build only), PyTorch
    and Hugging Face Transformers (the last two only for the layout model).
+
+9. mlir-aie, also for the transformer kernels (kernels/aie2/transformer/):
+   - kernels/aie2/transformer/ln_vendor.h is a copy of mlir-aie aie_kernels/aie2/layer_norm_aie2.h
+     (Copyright (C) 2026 Advanced Micro Devices, Inc., Apache-2.0 WITH LLVM-exception), with include
+     paths changed and the extern "C" entry points removed.
+   - kernels/aie2/transformer/vendor/common/bf16_limbs.h is a copy of mlir-aie common/bf16_limbs.h
+     (Copyright (C) 2026 Advanced Micro Devices, Inc., Apache-2.0 WITH LLVM-exception).
+   - kernels/aie2/transformer/gemm_tfm.cc, rowop_tfm.cc and conv_tfm.h keep Apache-2.0 WITH LLVM-exception;
+     gemm_tfm.cc derives from kernels/aie2/conv_i8.cc, conv_bf16.h and ocr/kernels/conv_ocr.cc (same
+     upstream mlir-aie notices as items 1 and 4), rowop_tfm.cc derives from mlir-aie layer_norm_aie2.h,
+     common/bf16_limbs.h, softmax_aie2.h and lut_based_ops.{h,cpp}, and conv_tfm.h derives from
+     kernels/aie2/conv_i8.h.
+   - Qwen3-Embedding-0.6B weights and tokenizer.json are NOT part of this repository; the user supplies
+     them locally (see examples/qwen3-embedding/README.md).
 
 "AMD", "Ryzen" and "XDNA" are trademarks of Advanced Micro Devices, Inc. They are used here only to
 name the hardware this software runs on. This project is not affiliated with or endorsed by AMD.

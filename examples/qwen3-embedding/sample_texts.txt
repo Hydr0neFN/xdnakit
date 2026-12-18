@@ -1,0 +1,5 @@
+The quick brown fox jumps over the lazy dog.
+Photosynthesis converts light energy into chemical energy stored in glucose.
+Instruct: Given a web search query, retrieve relevant passages that answer the query
+Query: how do neural processing units differ from graphics processors?
+The Eiffel Tower was completed in 1889 and is about 330 metres tall.
