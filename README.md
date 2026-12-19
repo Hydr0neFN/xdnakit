@@ -42,6 +42,10 @@ ResNet-50vd backbone of docling-layout-heron, 640x640 page, bf16, whole graph = 
 | Boxes vs the CPU reference, 100 pages | 98.53 % agree (same label, IoU >= 0.9), one lost box accepted |
 | bf16 NPU vs fp32 CPU | 98.65 % agree; vs bf16 CPU 98.13 % |
 
+![Backbone time per page: previous engine 133.6 ms, current 116.0 ms split into compute and fixed pass cost](docs/img/backbone-time.png)
+
+*Figure: backbone time per page, Ryzen 5 7640U, 2026-12-17.*
+
 Server check (`python -m server --backend npu` in the container of docs/toolchain.md, xclbin built from a clean clone with the
 public image, 23 pages of 17 PDFs, 2026-12-17): NPU time per page 116.6 ms (median); all 286 boxes of the CPU backend found
 again (same label, IoU >= 0.9). A whole request took about 0.5 s with 4 CPU threads on a machine that was not idle: the encoder
@@ -62,6 +66,10 @@ recognition is not reliably faster in wall time here. What it does is take the 1
 are recognized on the CPU because the NPU has a fixed cost per page. The CER compares the NPU text with the CPU text of the same
 server, not with the true text. Five pages of four PDFs are a small test.
 
+![OCR time per page: detection on the CPU, recognition on the CPU and on the NPU, time in NPU runs](docs/img/ocr-ranges.png)
+
+*Figure: OCR time ranges per page, Ryzen 5 7640U in a container with 4 CPUs, 2026-12-17.*
+
 Whole pipeline (docling layout inside a PDF-to-markdown service, 100 pages; measured with an
 earlier engine version at 229 ms backbone, not re-measured with the 116 ms one):
 
@@ -73,6 +81,10 @@ earlier engine version at 229 ms backbone, not re-measured with the 116 ms one):
 The point of the NPU here is to free CPU time: the backbone costs about 2.0 CPU-s/page on the CPU
 and close to none on the NPU.
 
+![Whole pipeline, CPU only vs NPU backbone: wall seconds and CPU-seconds per page](docs/img/pipeline-cpu-vs-npu.png)
+
+*Figure: 100 pages, Ryzen 5 7640U, 2026-12-16/17, earlier engine version (229 ms backbone).*
+
 GEMM ceilings (measured microbenchmarks, data in L1):
 
 | dtype | GEMM peak | with weights reused | Package power |
@@ -83,6 +95,10 @@ GEMM ceilings (measured microbenchmarks, data in L1):
 int8 is 3.3x faster than bf16 at about the same power. Engine blocks: ResNet stage-3 bf16 block
 1098 GFLOPS (68 % of the bf16 ceiling); stage-3 int8 bottleneck block 1.677 ms, 2126 GOPS (41.7 %),
 bit-exact against the CPU model.
+
+![GEMM ceilings and engine blocks, bf16 in GFLOPS and int8 in GOPS](docs/img/gemm-ceilings.png)
+
+*Figure: GEMM ceilings and what the engine reaches, Ryzen 5 7640U, NPU clock 1028 MHz, 2026-12-16/17.*
 
 int8 status: the int8 conv path exists and is bit-exact per block. A whole-backbone int8 run on the
 NPU has not been done; int8 accuracy for the backbone is simulated on the CPU only (weights int8,
@@ -142,6 +158,22 @@ points at the downloaded model).
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). In short: conv as implicit GEMM on the AIE2 matrix
 unit, halo-patch data path, tap views cut in the memory tile, weights streamed per pass, the
 planner fits every pass into the 512 KB memory tile.
+
+```mermaid
+flowchart LR
+    P[Page image] --> H[Host: stem im2col, bf16 pack]
+    H --> N["NPU: ResNet-50vd backbone<br/>290 passes, 1 host call"]
+    N --> F["Feature maps S3, S4, S5"]
+    F --> C["CPU: encoder, decoder,<br/>post-processing"]
+    C --> B["Boxes and labels<br/>POST /v1/layout"]
+    P --> D["CPU: text detection"]
+    D --> R["Recognition: 13 conv segments on the NPU,<br/>the rest on the CPU (or all on the CPU)"]
+    R --> T["Text lines<br/>POST /v1/ocr"]
+```
+
+![NPU columns: each of the 4 columns has a shim tile, a 512 KB memory tile and 4 cores, fed from DDR](docs/img/npu-columns.png)
+
+*Figure: schematic of the array as the engine uses it (not to scale), see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).*
 
 ## Limits
 

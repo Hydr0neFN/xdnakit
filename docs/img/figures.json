@@ -1,0 +1,27 @@
+{
+  "_note": "Every number is copied from README.md 'Measured numbers' and docs/ARCHITECTURE.md. Verified machine: Ryzen 5 7640U laptop, XDNA1, 2026-12-16/17, batch 1.",
+  "backbone_ms_per_page": {
+    "previous_engine_total": 133.6,
+    "current_total": 116.0,
+    "compute": 80.0,
+    "fixed_per_pass": 33.0,
+    "passes": 290,
+    "fixed_per_pass_ms_each": 0.115
+  },
+  "pipeline_100_pages": {
+    "note": "earlier engine version, 229 ms backbone",
+    "wall_s_per_page": {"cpu_only": 1.284, "npu_backbone": 0.852},
+    "cpu_s_per_page": {"cpu_only": 5.11, "npu_backbone": 2.29}
+  },
+  "ocr_ms_per_page": {
+    "note": "ranges over the 4 pages that the NPU takes, 4 runs",
+    "cpu_recognition": [924, 2009],
+    "npu_recognition": [868, 1846],
+    "npu_time_in_runs": [454, 712],
+    "detection_cpu": [240, 290]
+  },
+  "gemm_gflops": {
+    "bf16": {"unit": "GFLOPS", "gemm_peak": 1612, "weights_reused": 1288, "stage3_block": 1098, "whole_backbone": 609},
+    "int8": {"unit": "GOPS", "gemm_peak": 5100, "weights_reused": 4222, "stage3_block": 2126}
+  }
+}
