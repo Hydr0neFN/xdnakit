@@ -1,5 +1,5 @@
 {
-  "_note": "Every number is copied from README.md 'Measured numbers' and docs/ARCHITECTURE.md. Verified machine: Ryzen 5 7640U laptop, XDNA1, 2026-12-16/17, batch 1. The whisper_encoder block comes from examples/whisper-encoder/README.md (Ryzen 5 7640U, 2026-12-19).",
+  "_note": "Verified numbers from README.md, examples/whisper-encoder/README.md, docs/ARCHITECTURE.md, and caller-verified 2026-12-19 load-spreading measurements. Machine: Ryzen 5 7640U laptop, XDNA1.",
   "backbone_ms_per_page": {
     "previous_engine_total": 133.6,
     "current_total": 116.0,
@@ -9,44 +9,94 @@
     "fixed_per_pass_ms_each": 0.115
   },
   "pipeline_100_pages": {
-    "note": "earlier engine version, 229 ms backbone",
-    "wall_s_per_page": {"cpu_only": 1.284, "npu_backbone": 0.852},
-    "cpu_s_per_page": {"cpu_only": 5.11, "npu_backbone": 2.29}
+    "note": "earlier engine version, 229 ms backbone, 100 pages",
+    "wall_s_per_page": {
+      "cpu_only": 1.284,
+      "npu_backbone": 0.852
+    },
+    "cpu_s_per_page": {
+      "cpu_only": 5.11,
+      "npu_backbone": 2.29
+    },
+    "reported_change_pct": {
+      "wall": -33.7,
+      "cpu": -54.2
+    }
   },
   "ocr_ms_per_page": {
-    "note": "ranges over the 4 pages that the NPU takes, 4 runs",
+    "note": "ranges over the 4 pages that the NPU takes, 4 runs; NPU/CPU wall ratio 0.71 to 1.14",
     "cpu_recognition": [924, 2009],
     "npu_recognition": [868, 1846],
     "npu_time_in_runs": [454, 712],
-    "detection_cpu": [240, 290]
+    "detection_cpu": [240, 290],
+    "npu_over_cpu_ratio": [0.71, 1.14]
   },
   "gemm_gflops": {
-    "bf16": {"unit": "GFLOPS", "gemm_peak": 1612, "weights_reused": 1288, "stage3_block": 1098, "whole_backbone": 609},
-    "int8": {"unit": "GOPS", "gemm_peak": 5100, "weights_reused": 4222, "stage3_block": 2126}
+    "bf16": {
+      "unit": "GFLOPS",
+      "gemm_peak": 1612,
+      "weights_reused": 1288,
+      "stage3_block": 1098,
+      "whole_backbone": 609
+    },
+    "int8": {
+      "unit": "GOPS",
+      "gemm_peak": 5100,
+      "weights_reused": 4222,
+      "stage3_block": 2126
+    }
+  },
+  "whisper_cpu_vs_npu": {
+    "note": "Whisper-large encoder per 30 s window. CPU encoder vs NPU live build c23b. Host CPU-s for CPU encoder is approximate (~13).",
+    "live_build": "c23b",
+    "wall_s_per_window": {
+      "cpu": 3.5,
+      "npu": 2.4
+    },
+    "host_cpu_s_per_window": {
+      "cpu": 13.0,
+      "cpu_approx": true,
+      "npu": 0.4
+    },
+    "package_power_w": {
+      "cpu": 43.1,
+      "npu": 18.7
+    }
+  },
+  "llm_coexist": {
+    "note": "iGPU LLM token generation (tokens/s), older bf16-era test. NPU is slightly lower than CPU here due to shared memory bandwidth.",
+    "unit": "t/s",
+    "llm_alone": 13.7,
+    "llm_plus_whisper_cpu": 11.9,
+    "llm_plus_whisper_npu": 11.5
   },
   "whisper_encoder": {
-    "note": "Whisper-large encoder, 53 windows x 2 rounds, A/B in one session, box idle. s_per_window = client median (round 2 of the A/B, rounded to 2 decimals); host_cpu_s = server CPU per window (journal median); stage ms = median of 51 journal lines (requests 3 to 53, round 2). c23a: stage 'other' is the rest of the 2400 ms server time after the other four medians.",
+    "note": "Whisper-large encoder NPU step history, 53 windows x 2 rounds, bit-identical output across 53/53 windows. c23b matches c23a speed with one fewer NPU context. c22a has no host CPU-s value in this series.",
     "artifacts": [
       "c20f",
       "c21f",
       "c22a",
       "c22c",
-      "c23a"
+      "c23a",
+      "c23b"
     ],
     "s_per_window": [
       2.69,
       2.58,
       2.5,
       2.48,
+      2.4,
       2.4
     ],
     "host_cpu_s_per_window": [
       0.61,
       0.43,
-      0.43,
+      null,
+      0.4,
       0.4,
       0.4
     ],
+    "bit_identical_windows": "53/53",
     "stage_ms": {
       "c20f": {
         "frontend": 97,
