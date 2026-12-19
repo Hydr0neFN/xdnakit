@@ -150,6 +150,9 @@ expose it. Details of the endpoints: [docs/api.md](docs/api.md). Examples: [exam
 - [examples/qwen3-embedding/](examples/qwen3-embedding/): Qwen3-Embedding-0.6B (bf16) text embeddings on the NPU with `transformer/` and `kernels/aie2/transformer/`.
 - [examples/whisper-encoder/](examples/whisper-encoder/README.md): Whisper-large encoder (int8, 32 layers) on the NPU, 2.40 s per 30 s window; attention data layout done in the DMA descriptors, build scripts and layout checker included.
 
+  ![Whisper-large encoder on XDNA1: seconds per 30 s window, c20f 2.69, c21f 2.58, c22a 2.50, c22c 2.48, c23a 2.40](docs/img/whisper-steps.png)
+
+
 Tests that need no NPU: `python -m pytest -q tests` (CPU planner, functional simulator, server with
 a fake backend, pre/post-processing; `tests/test_heron_real.py` also runs when `HERON_MODEL_DIR`
 points at the downloaded model).
