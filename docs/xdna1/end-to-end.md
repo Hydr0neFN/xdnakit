@@ -19,7 +19,11 @@ through the local service that wraps the encoder; they include the host work aro
 | int8 GEMM + E3d attention ("v3") | 3.198 s (median, min 3.167, max 3.214; client wall, 53 windows) | 0.60 s (53 requests) |
 | **v3 + E2c-structure QKV, FC1 and O-projection passes ("v4a", section 5)** | **2.90 s (median, min 2.878, max 2.926; client wall 2.908; 53 windows)** | **0.62 s (53 requests)** |
 
-- Headline: encoder 4.534 s (mean) to 2.90 s (median) per window (-36 %, calc), host CPU 1.02 s to 0.62 s per request (-40 %,
+Later work, not part of the tables and sections of this page: the artifacts of [examples/whisper-encoder](../../examples/whisper-encoder/README.md) (attention layout in the DMA descriptors,
+leaner host frontend, FC2 inside the QKV and FC1 hardware context) reach 2.40 s per window (client median, 53 windows, 2 rounds, same outputs bit for bit as the chain before each step) with 0.40 CPU-s per window.
+The numbers of this page (2.90 s, 0.62 s) are the state of v4a.
+
+- Headline (state of v4a; later artifacts: 2.40 s, see above): encoder 4.534 s (mean) to 2.90 s (median) per window (-36 %, calc), host CPU 1.02 s to 0.62 s per request (-40 %,
   calc). The bf16 end is the first measurement of that path; against the bf16 path after the host-side fixes the gain is 4.268 s
   (mean) to 2.90 s (median) and 0.73 s to 0.62 s (-32 %, calc). A mean is compared with a median here.
 - The last two rows are separate test runs in their own container with the service settings, 53 windows each, against v3 in the same

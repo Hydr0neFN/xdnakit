@@ -105,7 +105,7 @@ NPU has not been done; int8 accuracy for the backbone is simulated on the CPU on
 activations bf16 in the first two stages: 98.2 % agreement with bf16). v0.1 therefore serves bf16.
 
 Large-GEMM and fused-attention measurements on the same machine (int8 4.44 TOPS with int32 sums and bf16 output, 4.70 TOPS with int8 out, bf16 1.95 TFLOPS from an earlier design, not re-measured;
-attention 11.0 ms per Whisper-large encoder layer on random data, 12.53 ms before the E3d kernel; Whisper-large encoder end to end 2.90 s per 30 s window, 3.20 s before the data-movement rework of the GEMM passes (3.26 s with E3c)), with the peak, roofline,
+attention 11.0 ms per Whisper-large encoder layer on random data, 12.53 ms before the E3d kernel; Whisper-large encoder end to end 2.40 s per 30 s window with the c23a artifact (2.69 s with the c20f artifact in the same test session, 3.20 s before the data-movement rework of the GEMM passes; see [examples/whisper-encoder/](examples/whisper-encoder/README.md))), with the peak, roofline,
 levers and bounds: [docs/xdna1/](docs/xdna1/README.md).
 A stand-alone int8 GEMM on all 20 cores (column 0 included, with a locally patched toolchain; the shim DMA of column 0 is avoided because the one probe that used it hung) reaches 5.55 TOPS, 1.245x a 16-core run in the same test session; the encoder passes do not use 20 cores yet.
 That code is not in this repo; the pages report results.
@@ -148,6 +148,7 @@ The server listens on 127.0.0.1 only unless you pass `--host`. It has no authent
 expose it. Details of the endpoints: [docs/api.md](docs/api.md). Examples: [examples/](examples/).
 
 - [examples/qwen3-embedding/](examples/qwen3-embedding/): Qwen3-Embedding-0.6B (bf16) text embeddings on the NPU with `transformer/` and `kernels/aie2/transformer/`.
+- [examples/whisper-encoder/](examples/whisper-encoder/README.md): Whisper-large encoder (int8, 32 layers) on the NPU, 2.40 s per 30 s window; attention data layout done in the DMA descriptors, build scripts and layout checker included.
 
 Tests that need no NPU: `python -m pytest -q tests` (CPU planner, functional simulator, server with
 a fake backend, pre/post-processing; `tests/test_heron_real.py` also runs when `HERON_MODEL_DIR`
@@ -208,5 +209,5 @@ request, not a license term; see [CITATION.cff](CITATION.cff)).
 
 Two kernel files derived from mlir-aie (`kernels/aie2/conv_i8.cc`, `kernels/aie2/conv_bf16.h`) keep
 their own license, Apache-2.0 WITH LLVM-exception ([LICENSES/LLVM-exception.txt](LICENSES/LLVM-exception.txt)).
-Other third-party parts (mlir-aie, the docling model) are listed in NOTICE. The model weights are not
+Other third-party parts (mlir-aie, the docling model, and for examples/whisper-encoder whisper-xdna, FastFlowLM and mlir-air under MIT, text in [LICENSES/MIT.txt](LICENSES/MIT.txt)) are listed in NOTICE. The model weights are not
 part of this repo and keep their own license.

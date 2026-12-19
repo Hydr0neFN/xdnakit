@@ -174,9 +174,75 @@ def columns():
     finish(fig, "npu-columns.png", "Source: docs/ARCHITECTURE.md and devices/npu1.py. Schematic, not to scale.", y=0.02)
 
 
+def whisper_steps():
+    w = D["whisper_encoder"]
+    names, vals = w["artifacts"], w["s_per_window"]
+    cols = [STOCK] + [STOCK_DARK] * (len(vals) - 2) + [OURS]
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    ax.bar(range(len(vals)), vals, color=cols, width=0.6)
+    for i, v in enumerate(vals):
+        ax.text(i, v + 0.03, f"{v:.2f} s", ha="center", va="bottom", fontweight="bold")
+    drop = 100 * (1 - vals[-1] / vals[0])
+    ax.text(len(vals) - 1.5, max(vals) * 1.12, f"-{drop:.1f} % from {names[0]} to {names[-1]}", ha="center", color=INK, fontweight="bold")
+    ax.set_xticks(range(len(vals)))
+    ax.set_xticklabels(names)
+    ax.set_ylim(0, max(vals) * 1.25)
+    ax.set_ylabel("encoder s per 30 s window")
+    ax.set_title("Whisper-large encoder on XDNA1: time per window by artifact", loc="left")
+    clean(ax, "y")
+    finish(fig, "whisper-steps.png", "Source: examples/whisper-encoder/README.md. Client median of 53 windows, 2 rounds, outputs bit-identical. Ryzen 5 7640U, 2026-12-19.")
+
+
+def whisper_cpu():
+    w = D["whisper_encoder"]
+    names, vals = w["artifacts"], w["host_cpu_s_per_window"]
+    cols = [STOCK] + [STOCK_DARK] * (len(vals) - 2) + [OURS]
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    ax.bar(range(len(vals)), vals, color=cols, width=0.6)
+    for i, v in enumerate(vals):
+        ax.text(i, v + 0.012, f"{v:.2f} s", ha="center", va="bottom", fontweight="bold")
+    drop = 100 * (1 - vals[-1] / vals[0])
+    ax.text(len(vals) - 1.5, max(vals) * 1.12, f"-{drop:.0f} % from {names[0]} to {names[-1]}", ha="center", color=INK, fontweight="bold")
+    ax.set_xticks(range(len(vals)))
+    ax.set_xticklabels(names)
+    ax.set_ylim(0, max(vals) * 1.25)
+    ax.set_ylabel("host CPU-seconds per window")
+    ax.set_title("Whisper-large encoder on XDNA1: host CPU per window by artifact", loc="left")
+    clean(ax, "y")
+    finish(fig, "whisper-cpu.png", "Source: examples/whisper-encoder/README.md. Server CPU time (journal median) per window. Ryzen 5 7640U, 2026-12-19.")
+
+
+def whisper_stages():
+    w = D["whisper_encoder"]["stage_ms"]
+    order = [("frontend", BLUE, "frontend (CPU)"), ("lnq", SKY, "layer norm + QKV (NPU)"), ("attention", GREEN, "attention incl. host pack / unpack"),
+             ("rest", PURPLE, "O-proj, FC1, FC2 (NPU)"), ("other", STOCK, "other")]
+    fig, ax = plt.subplots(figsize=(9.5, 3.4))
+    rows = ["c23a", "c20f"]                           # c20f (first) against the newest artifact (ours, the last one in the artifact list)
+    for y, name in enumerate(rows):
+        left = 0
+        for key, col, lab in order:
+            v = w[name][key]
+            ax.barh(y, v, left=left, color=col, height=0.5, label=lab if y == 0 else None)
+            if v >= 70:
+                ax.text(left + v / 2, y, f"{v}", ha="center", va="center", color="white" if key not in ("lnq",) else INK, fontsize=10, fontweight="bold")
+            left += v
+        ax.text(left + 30, y, f"{left / 1000:.2f} s", va="center", fontweight="bold")
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels(rows)
+    ax.set_xlim(0, 3100)
+    ax.set_xlabel("ms per window (median of 51 requests)")
+    ax.set_title("Where the time goes: attention loses the host pack / unpack, FC2 loses a context switch", loc="left")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=3, frameon=False, fontsize=9)
+    clean(ax)
+    finish(fig, "whisper-stages.png", "Source: examples/whisper-encoder/README.md. NPU journal of the A/B round 2, 51 requests. Ryzen 5 7640U, 2026-12-19. 'other' = layer-weight waits, X copy, ln_post.", y=-0.38)
+
+
 if __name__ == "__main__":
     backbone_time()
     pipeline()
     ocr()
     gemm()
     columns()
+    whisper_steps()
+    whisper_cpu()
+    whisper_stages()

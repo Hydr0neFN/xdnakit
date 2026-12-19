@@ -1,5 +1,5 @@
 {
-  "_note": "Every number is copied from README.md 'Measured numbers' and docs/ARCHITECTURE.md. Verified machine: Ryzen 5 7640U laptop, XDNA1, 2026-12-16/17, batch 1.",
+  "_note": "Every number is copied from README.md 'Measured numbers' and docs/ARCHITECTURE.md. Verified machine: Ryzen 5 7640U laptop, XDNA1, 2026-12-16/17, batch 1. The whisper_encoder block comes from examples/whisper-encoder/README.md (Ryzen 5 7640U, 2026-12-19).",
   "backbone_ms_per_page": {
     "previous_engine_total": 133.6,
     "current_total": 116.0,
@@ -23,5 +23,74 @@
   "gemm_gflops": {
     "bf16": {"unit": "GFLOPS", "gemm_peak": 1612, "weights_reused": 1288, "stage3_block": 1098, "whole_backbone": 609},
     "int8": {"unit": "GOPS", "gemm_peak": 5100, "weights_reused": 4222, "stage3_block": 2126}
+  },
+  "whisper_encoder": {
+    "note": "Whisper-large encoder, 53 windows x 2 rounds, A/B in one session, box idle. s_per_window = client median (round 2 of the A/B, rounded to 2 decimals); host_cpu_s = server CPU per window (journal median); stage ms = median of 51 journal lines (requests 3 to 53, round 2). c23a: stage 'other' is the rest of the 2400 ms server time after the other four medians.",
+    "artifacts": [
+      "c20f",
+      "c21f",
+      "c22a",
+      "c22c",
+      "c23a"
+    ],
+    "s_per_window": [
+      2.69,
+      2.58,
+      2.5,
+      2.48,
+      2.4
+    ],
+    "host_cpu_s_per_window": [
+      0.61,
+      0.43,
+      0.43,
+      0.4,
+      0.4
+    ],
+    "stage_ms": {
+      "c20f": {
+        "frontend": 97,
+        "lnq": 430,
+        "attention": 657,
+        "rest": 1471,
+        "other": 35
+      },
+      "c22c": {
+        "frontend": 82,
+        "lnq": 424,
+        "attention": 479,
+        "rest": 1463,
+        "other": 32
+      },
+      "c23a": {
+        "frontend": 82,
+        "lnq": 424,
+        "attention": 477,
+        "rest": 1384,
+        "other": 33
+      }
+    },
+    "attention_parts_ms": {
+      "c20f": {
+        "pack": 149,
+        "npu": 480,
+        "unpack": 28
+      },
+      "c22c": {
+        "pack": 1,
+        "npu": 477,
+        "unpack": 1
+      },
+      "c23a": {
+        "pack": 1,
+        "npu": 475,
+        "unpack": 1
+      }
+    },
+    "fc2_launch_ms": {
+      "note": "wall time of the FC2 launch per window (sum over 32 layers), median of 51 journal lines of the c23a A/B round 2; c22c runs FC2 on its own context, c23a inside context X",
+      "c22c": 785,
+      "c23a": 705
+    }
   }
 }

@@ -73,5 +73,22 @@ This product includes or is derived from the following third-party work.
    - Qwen3-Embedding-0.6B weights and tokenizer.json are NOT part of this repository; the user supplies
      them locally (see examples/qwen3-embedding/README.md).
 
+10. Whisper encoder example (examples/whisper-encoder/):
+   - whisper-xdna (https://github.com/drakosha/whisper-xdna), MIT License, Copyright (c) 2026 Mikhail Kostryukov (text: LICENSES/MIT.txt).
+     The encoder of this example started from that project (credit as its base). `im2col` in examples/whisper-encoder/whisper_encoder.py
+     follows src/npu_whisper_encoder.py of it. No other file of that project is copied.
+   - FastFlowLM (https://github.com/ROCm/FastFlowLM), MIT License, Copyright (c) 2026 Advanced Micro Devices, Inc. (text:
+     LICENSES/MIT.txt). Ideas only: the attention layout in the DMA descriptors (memory-tile BD dimensions) and the K transpose
+     inside the matrix-multiply loads were taken as ideas from the designs read in Whisper/encoder_attention_888. FastFlowLM targets XDNA2 (npu2);
+     no FastFlowLM source file is included here and the code of this example is a new implementation for XDNA1.
+   - mlir-air (https://github.com/Xilinx/mlir-air), MIT License, Copyright (C) 2025 Advanced Micro Devices, Inc.:
+     examples/whisper-encoder/kernels/e3f_fa.cc adapts the mmul template (matmul_vectorized_4x4) and exp_diff16 of
+     programming_examples/flash_attention/attn_npu1.cc (SPDX tag MIT in the file; text: LICENSES/MIT.txt).
+   - examples/whisper-encoder/kernels/gemm_t0f.cc, rowop_t0f.cc and conv_t0f.h are derived from mlir-aie like the files of item 9
+     (Apache-2.0 WITH LLVM-exception, (C) AMD; the same upstream notices as items 1 and 9 apply). They keep the notice in their headers.
+   - Breeze-ASR-25 (https://huggingface.co/MediaTek-Research/Breeze-ASR-25, Apache License 2.0; a Whisper-large-v2 fine-tune, see the
+     OpenAI Whisper license, MIT). The weights are NOT part of this repository; examples/whisper-encoder/prepare_weights.py downloads
+     them at a pinned revision and verifies sha256.
+
 "AMD", "Ryzen" and "XDNA" are trademarks of Advanced Micro Devices, Inc. They are used here only to
 name the hardware this software runs on. This project is not affiliated with or endorsed by AMD.
