@@ -1,7 +1,7 @@
 # Fused flash attention on XDNA1 (16 cores)
 
 Shape: 1500 tokens, 20 heads, head dim 64, bf16, non-causal (Whisper-large encoder self-attention). One layer = 11.52 GFLOP.
-Peak: 4.21 TFLOPS bf16 on 16 cores ([peak-and-roofline.md](peak-and-roofline.md)). Machine: one Ryzen 5 7640U, 1028 MHz.
+Peak: 4.21 TFLOPS bf16 on 16 cores ([peak-and-roofline.md](peak-and-roofline.md)). "4 columns" on this page means physical columns 1 to 4. Machine: one Ryzen 5 7640U, 1028 MHz.
 The code is not in this repository.
 
 ## 1. Result

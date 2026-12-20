@@ -204,6 +204,17 @@
     "next_to_c26a_saturated": 44.478,
     "next_to_c26a_paced": 45.176
   },
+  "coexist_c27a": {
+    "note": "2026-12-20, live NPU service c27a. Qwen3.5-2B Q4_K_XL on the iGPU (Vulkan, llama-bench tg128 -r 10 in a loop). Whisper-large encoder, 30 s windows, one request in flight; CPU encoder with 4 threads. 6 arms x 300 s x 2 interleaved rounds; values are the mean of 2 rounds (round-to-round sd <= 0.13 t/s, <= 0.07 windows/min). Ryzen 5 7640U, 12 logical CPUs.",
+    "arms": ["LLM alone", "LLM + Whisper on CPU", "LLM + Whisper on NPU, full rate", "LLM + Whisper on NPU, CPU rate"],
+    "llm_ts": [49.29, 42.46, 44.46, 48.17],
+    "win_per_min": [0, 5.98, 25.37, 5.95],
+    "free_cpus": [11.28, 7.44, 11.06, 11.21],
+    "pkg_w": [42.83, 43.05, 42.97, 42.94],
+    "alone": {"cpu_win_per_min": 17.57, "npu_win_per_min": 26.25, "cpu_pkg_w": 43.04, "npu_pkg_w": 11.76},
+    "enc_cpu_s_per_win": {"cpu_alone": 13.00, "cpu_next_to_llm": 37.05, "npu_alone": 0.18, "npu_next_to_llm": 0.42},
+    "ncpu": 12
+  },
   "bf16_retest": {
     "note": "2026-12-20 re-test with the c27a service: Whisper encoder bf16 (5 contexts) vs live int8 (c26a artifact), 53 windows of 30 s, mean of 2 runs. CER paired over 53 windows. Mixed queue = 53 Whisper + 39 layout + 20 OCR.",
     "arms": ["int8 (live c26a)", "bf16 (5 contexts)"],

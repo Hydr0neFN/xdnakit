@@ -62,7 +62,7 @@ Each line is a design in `design/build.py` that `run_tests.sh` runs.
 | Weights loaded once per run into the memory tile and sent again each round (lock init = rounds) | all layers | |
 | Two MM2S tasks queued on one shim channel (the duplicated last patch) | `res3_3x3_small` | no token, no wait needed |
 | Shim linear transfer of 160,704 bytes (one BD, no dims) | all layers | |
-| 16 cores, 4 columns, 25 tiles per column with a duplicated last tile | `res3_3x3`, `res3_1x1_*`, `res3_3x3_s2` | |
+| 16 cores, 4 columns (physical columns 1 to 4), 25 tiles per column with a duplicated last tile | `res3_3x3`, `res3_1x1_*`, `res3_3x3_s2` | |
 
 ## 3. Limits that the toolchain checks only in part
 

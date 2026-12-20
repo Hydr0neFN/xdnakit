@@ -14,25 +14,46 @@ Regenerate charts with `python docs/img/make_figures.py`.
 | Whisper-large encoder (per 30 s window) | Host CPU time | ~13 CPU-s | 0.1655 CPU-s | Live artifact `c26a` (~98.7 % freed) |
 | Whisper-large encoder (per 30 s window) | Wall time | 3.5 s | 2.256 s | Live artifact `c26a` |
 | Whisper-large encoder (while encoding) | Package power | not measured | 13.67 / 14.08 W (31.42 J per window) | Live artifact `c26a`, 53-window encode loop, 2 runs |
-| Whisper-large encoder (while encoding) | Package power | 43.1 W | 18.7 W | Older test, 2026-12-16, bf16 NPU encoder (not the int8 chain) |
 | Document pipeline (per page, 100 pages) | Wall time | 1.284 s | 0.852 s | -33.7 %; earlier 229 ms backbone build |
 | Document pipeline (per page, 100 pages) | Host CPU time | 5.11 CPU-s | 2.29 CPU-s | -54.2 % as reported; earlier 229 ms backbone build |
 | OCR recognition (4 pages, 4 runs) | Wall time | 924 to 2009 ms | 868 to 1846 ms | NPU/CPU ratio 0.71 to 1.14; 13 conv segments off CPU |
 
-## iGPU LLM coexistence (older bf16-era test)
+An older package power pair (2026-12-16, bf16 NPU encoder) is in [history.md](history.md#package-power-cpu-encoder-vs-bf16-npu-encoder-2026-12-16).
 
-Token generation speed of a local LLM on the iGPU while Whisper runs alongside it:
+![Host CPU-seconds freed per unit of work for Whisper and documents](img/offload-scorecard.png)
 
-| Run | iGPU LLM decode speed (t/s) |
-|---|---|
-| LLM alone | 13.7 |
-| LLM + Whisper on CPU | 11.9 |
-| LLM + Whisper on NPU | 11.5 |
+*Two linear panels start at zero, so 0.17 CPU-s stays visible. Whisper (`c26a`) frees ~98.7 % of host CPU-s per window.
+Documents free 54.2 % per page (as reported; earlier 229 ms build). OCR wall time is about equal.*
 
-In this older bf16-era test, the NPU run is slightly slower than the CPU run
-(11.5 vs 11.9 t/s) because the NPU and iGPU share system memory bandwidth.
+## Total output: iGPU LLM + Whisper encoder (`c27a`)
 
-Newer test with `c26a` (Qwen3.5-2B Q4_K_XL on the iGPU, Vulkan, `llama-bench` tg128, 10 runs per segment):
+Question: how much work does the machine get done when an LLM on the iGPU and the Whisper encoder run at the same time?
+Test (2026-12-20, live NPU service `c27a`): Qwen3.5-2B Q4_K_XL on the iGPU (Vulkan, `llama-bench` tg128, 10 runs per call, calls in a loop).
+Whisper-large encoder on 30 s windows, one request in flight; the CPU encoder uses 4 threads. Each arm runs 300 s; 2 interleaved rounds; the table gives the mean.
+
+![iGPU LLM decode speed, Whisper windows per minute, and free CPUs for four setups](img/llm-coexist.png)
+
+| Arm | LLM decode (t/s) | Whisper windows/min | Free CPUs (of 12) | Package W | Encoder host CPU-s per window |
+|---|---|---|---|---|---|
+| LLM alone | 49.29 | none | 11.28 | 42.8 | none |
+| Whisper alone on CPU | none | 17.57 | 8.10 | 43.0 | 13.00 |
+| Whisper alone on NPU | none | 26.25 | 11.83 | 11.8 | 0.18 |
+| LLM + Whisper on CPU | 42.46 (−13.9 %) | 5.98 | 7.44 | 43.1 | 37.05 |
+| LLM + Whisper on NPU, full rate | 44.46 (−9.8 %) | 25.37 | 11.06 | 43.0 | 0.42 |
+| LLM + Whisper on NPU, paced to the CPU rate | 48.17 (−2.3 %) | 5.95 | 11.21 | 42.9 | 0.42 |
+
+- Encoder on the NPU instead of the CPU, both at full rate: the LLM is faster (44.46 vs 42.46 t/s) and the encoder does 4.2x the windows (25.37 vs 5.98 per minute).
+- Same encoder work (about 6 windows/min): the LLM loses 2.3 % next to the NPU and 13.9 % next to the CPU encoder.
+- The LLM loses a little speed next to the NPU because the iGPU and the NPU share the memory bandwidth. The CPU cores stay free (11.06 of 12).
+- Next to the LLM, the CPU encoder slows down to 5.98 windows/min (−66 % from 17.57 alone) and needs 37 host CPU-s per window. The NPU encoder keeps 97 % of its rate alone.
+- Package power is 42.8 to 43.1 W in every arm with the LLM or the CPU encoder (the package power limit). The NPU work adds no measurable package power.
+- Tokens and windows are different units; this page does not add them.
+- Checks: 0 `amdxdna` and 0 `-19` lines in dmesg in every arm. The NPU service was back and passed a smoke request after the run.
+
+## iGPU LLM next to the NPU Whisper encoder (`c26a`)
+
+The LLM on the iGPU and the Whisper encoder on the NPU run at the same time. Both make output.
+Test: Qwen3.5-2B Q4_K_XL on the iGPU, Vulkan, `llama-bench` tg128, 10 runs per segment; segments of 29 s, `c26a` A/B sessions:
 
 | Run | iGPU LLM decode speed (t/s) |
 |---|---|
@@ -40,7 +61,13 @@ Newer test with `c26a` (Qwen3.5-2B Q4_K_XL on the iGPU, Vulkan, `llama-bench` tg
 | LLM + Whisper `c26a` on NPU, encoder loop at full rate | 44.48 (`c25a` in the same test: 44.74) |
 | LLM + Whisper `c26a` on NPU, encoder loop paced (same work as `c25a`) | 45.18 (`c25a`: 45.00) |
 
-At full rate the `c26a` loop encodes 17 windows per 29 s segment instead of 16, so it does more work in the same time.
+- Paced loop: the LLM keeps about 92 % of its decode speed (45.18 of 49.29 to 49.42 t/s), and in the same 29 s the NPU encodes
+  16 windows of 30 s audio.
+- Full-rate loop: the NPU encodes 17 windows per 29 s segment, and the LLM runs at 44.48 t/s (90 %).
+- The LLM slows down because the iGPU and the NPU share the system memory bandwidth.
+- Host CPU of the encoder: 0.1655 CPU-s per window on the NPU (measured alone), ~13 CPU-s per window on the CPU.
+
+An older bf16-era test (LLM speed only) is in [history.md](history.md#igpu-llm-next-to-whisper-bf16-era-test-before-2026-12-19).
 
 ## NPU service mixed queue (`c27a`)
 
@@ -201,6 +228,8 @@ For peaks, rooflines, levers, and bounds see [xdna1/README.md](xdna1/README.md) 
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
 
-![NPU columns: each of the 4 columns has a shim tile, a 512 KB memory tile and 4 cores, fed from DDR](img/npu-columns.png)
+![NPU columns: 5 physical columns 0 to 4, each with a 512 KB memory tile and 4 cores; columns 1 to 4 have a shim DMA to DDR](img/npu-columns.png)
 
-*Schematic of the 4-column XDNA1 array as used by the engine; not to scale.*
+*Schematic of the XDNA1 array with physical column numbers; not to scale. The stock `npu1` target and the layout engine use
+columns 1 to 4 (16 cores). Since `c25a`, every NPU service program has a partition of all 5 columns; since `c26a`, the
+Whisper FC2 pass computes on all 20 cores. The shim DMA of column 0 is not used.*

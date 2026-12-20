@@ -3,9 +3,9 @@
 Runs the 32-layer int8 encoder of Whisper-large (Breeze-ASR-25, 1280 hidden, 20 heads, 1500 tokens per 30 s window) on an AMD XDNA1 NPU (`npu1`).
 The library and build in this folder reproduce `c23b`. The folders `c24a/`, `c25a/` and `c26a/` hold the lab scripts of the later steps. Live: NPU service `c27a` with encoder artifact `c26a`.
 
-![Whisper-large encoder CPU vs NPU c26a: wall time, host CPU time, and package power (older test)](../../docs/img/whisper-cpu-vs-npu.png)
+![Whisper-large encoder CPU vs NPU c26a: wall time and host CPU time per 30 s window](../../docs/img/whisper-cpu-vs-npu.png)
 
-*NPU Whisper (`c26a`) frees ~98.7 % of host CPU (~13 to 0.17 CPU-s per window) and runs in 2.26 vs 3.5 s per window. While it encodes, the package draws 13.7 to 14.1 W (31.4 J per window). The power panel is an older test (2026-12-16, bf16 NPU encoder: 43.1 W CPU vs 18.7 W NPU).*
+*NPU Whisper (`c26a`) frees ~98.7 % of host CPU (~13 to 0.17 CPU-s per window) and runs in 2.26 vs 3.5 s per window. While it encodes, the package draws 13.7 to 14.1 W (31.4 J per window). No CPU arm was measured with that power method; an older power pair is in [docs/history.md](../../docs/history.md).*
 
 ## Pipeline split
 

@@ -1,6 +1,6 @@
 # XDNA1 peak numbers and GEMM roofline
 
-Machine: one Ryzen 5 7640U laptop (Phoenix, `npu1`), 4 columns x 4 compute rows = 16 cores, NPU clock 1028 MHz
+Machine: one Ryzen 5 7640U laptop (Phoenix, `npu1`), 5 columns x 4 compute rows = 20 cores; the stock toolchain target uses 4 columns (physical columns 1 to 4) = 16 cores. NPU clock 1028 MHz
 (driver default). The GEMM and attention outputs of the measured points were checked against a host (numpy) reference; timing-only runs
 (ablations, empty-kernel ladders) and host-side times were not output-checked. The code of the
 GEMM and attention experiments is not in this repository; the pages report what was measured.
@@ -41,7 +41,8 @@ At 1.0 GHz the 16-core int8 peak is 8.19 TOPS (calc). Taka et al. (p8) take thei
   4 columns (mlir-aie `docs/Devices.md`).
 - The upstream kernel driver sets `.first_col = 1` for `npu1` and `max_tops = 2 * total_col`, so its 10 TOPS figure is the
   5-column (20-core) marketing number (Linux `npu1_regs.c`; amd/xdna-driver).
-- The attention and in-model GEMM designs use 16 cores. The 20-core peak above is arithmetic. One stand-alone 20-core GEMM was
+- The attention design and most in-model GEMM passes use 16 cores. Since `c26a`, the Whisper FC2 pass uses 20 cores
+  ([../whisper-encoder.md](../whisper-encoder.md#fc2-on-20-cores-c26a)). The 20-core peak above is arithmetic. One stand-alone 20-core GEMM was
   built and measured with a locally patched toolchain; the single-core test of the fifth column is in the next subsection, the
   20-core GEMM in "Using column 0 (20 cores)" after it.
 

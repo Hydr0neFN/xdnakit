@@ -1,6 +1,6 @@
 # Architecture
 
-This is the engine as built for XDNA1 (`npu1`, AIE2, 4 columns x 4 compute rows usable by the toolchain; the chip has a fifth column, one memory tile per column). Source of truth is the code; the module docstrings in `design/`
+This is the engine as built for XDNA1 (`npu1`, AIE2). The array has 5 physical columns (0 to 4) of 4 compute rows, one memory tile per column. The stock `npu1` toolchain target exposes 4 columns (physical columns 1 to 4, 16 cores); the layout engine uses those. Since `c25a` the Whisper service builds for a patched 5-column target, and since `c26a` its FC2 pass computes on all 20 cores ([whisper-encoder.md](whisper-encoder.md#contexts-5-columns-wide-c25a), [FC2 on 20 cores](whisper-encoder.md#fc2-on-20-cores-c26a)). Source of truth is the code; the module docstrings in `design/`
 carry the details and this page is the map.
 
 ## Layers of the repo
