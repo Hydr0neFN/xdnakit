@@ -63,25 +63,7 @@ Two steps drive the gain:
 
 ### Data flow of one layer (`c20f` vs `c21f`+)
 
-```mermaid
-flowchart LR
-    subgraph before["c20f: host in the loop"]
-        direction LR
-        a1[LN1 + quantise<br/>NPU] --> a2[QKV int8<br/>NPU]
-        a2 --> h1[/host: read back, pack<br/>Q, K^T, V tiles/]
-        h1 --> a3[attention E3d<br/>NPU]
-        a3 --> h2[/host: unpack O<br/>to row-major/]
-        h2 --> a4[O-proj, LN2<br/>NPU]
-        a4 --> a5[FC1 + GELU<br/>NPU] --> a6[FC2 + residual<br/>NPU]
-    end
-    subgraph after["c21f and later: layout in DMA descriptors (c23a: FC2 in context X)"]
-        direction LR
-        b1[LN1 + quantise<br/>NPU] --> b2[QKV int8<br/>NPU]
-        b2 -->|"DMA BDs gather Q, K, V<br/>(K transposed in matmul load)"| b3[attention E3f<br/>NPU]
-        b3 -->|"DMA BDs write O row-major"| b4[O-proj, LN2<br/>NPU]
-        b4 --> b5[FC1 + GELU<br/>NPU] --> b6[FC2 + residual<br/>NPU, in context X]
-    end
-```
+![Data flow of one Whisper encoder layer for c20f vs c21f and later](img/layer-dataflow.png)
 
 In `c20f` the host reads the QKV output, repacks it into attention tiles, starts the kernel, and
 repacks O. In `c21f` the attention program reads Q, K and V straight from the QKV output buffer

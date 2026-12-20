@@ -85,15 +85,22 @@ def main() -> int:
                     rel = path.relative_to(ROOT).as_posix()
                     errors.append(f"forbidden string {bad!r} in {rel}")
 
-    # 4. Check README.md has at most 6 image embeds and at least 1 mermaid block.
+    # 4. Check README.md has at most 7 image embeds and no checked doc has a mermaid block.
     readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
     readme_no_fence = FENCE_RE.sub("", readme_text)
     img_count = len(IMG_RE.findall(readme_no_fence))
-    mermaid_count = len(MERMAID_RE.findall(readme_text))
-    if img_count > 6:
-        errors.append(f"README.md has {img_count} image embeds (max 6)")
-    if mermaid_count < 1:
-        errors.append(f"README.md has {mermaid_count} mermaid blocks (min 1)")
+    if img_count > 7:
+        errors.append(f"README.md has {img_count} image embeds (max 7)")
+
+    mermaid_count = 0
+    for doc in CHECKED_DOCS:
+        if not doc.exists():
+            continue
+        hits = len(MERMAID_RE.findall(doc.read_text(encoding="utf-8")))
+        if hits:
+            mermaid_count += hits
+            rel_doc = doc.relative_to(ROOT).as_posix()
+            errors.append(f"{rel_doc} still contains {hits} mermaid block(s)")
 
     if errors:
         print("check_docs: FAIL")
@@ -104,7 +111,7 @@ def main() -> int:
     print(
         f"check_docs: PASS "
         f"(docs={len(CHECKED_DOCS)}, pngs={len(disk_pngs)}, "
-        f"readme_imgs={img_count}, readme_mermaid={mermaid_count}, "
+        f"readme_imgs={img_count}, mermaid={mermaid_count}, "
         f"scanned_md_json={len(all_md) + len(list(ROOT.rglob('*.json')))})"
     )
     return 0

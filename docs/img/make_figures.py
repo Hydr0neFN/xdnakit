@@ -557,6 +557,226 @@ def whisper_stages():
            y=-0.36)
 
 
+def who_runs_what():
+    fig, ax = plt.subplots(figsize=(5.4, 4.9))
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.97, bottom=0.05)
+    ax.set_xlim(0, 5.4)
+    ax.set_ylim(0.0, 5.35)
+    ax.axis("off")
+
+    ax.text(0.18, 5.10, "Who runs what", fontsize=13.5, fontweight="bold",
+            ha="left", va="center", color=INK)
+
+    # Host CPU group
+    ax.add_patch(FancyBboxPatch((0.18, 3.80), 5.04, 1.06,
+                                boxstyle="round,pad=0,rounding_size=0.08",
+                                fc="#fafafa", ec=CPU, lw=1.1, zorder=1))
+    ax.text(0.34, 4.70, "Host CPU", fontsize=10.0, fontweight="bold",
+            ha="left", va="center", color=CPU_DARK)
+    _rbox(ax, 0.34, 3.94, 4.72, 0.60, CPU_BG, CPU,
+          "Orchestration, layout enc/dec,\nOCR det, Whisper stem + decoder",
+          tc=INK, fs=9.8, fw="bold")
+
+    # iGPU group
+    ax.add_patch(FancyBboxPatch((0.76, 2.66), 4.46, 0.88,
+                                boxstyle="round,pad=0,rounding_size=0.08",
+                                fc="#fafafa", ec=IGPU, lw=1.1, zorder=1))
+    ax.text(0.92, 3.38, "iGPU", fontsize=10.0, fontweight="bold",
+            ha="left", va="center", color=IGPU)
+    _rbox(ax, 0.92, 2.80, 4.14, 0.44, IGPU_BG, IGPU,
+          "Local LLM", tc=INK, fs=10.0, fw="bold")
+
+    # XDNA1 NPU service group
+    ax.add_patch(FancyBboxPatch((0.76, 0.08), 4.46, 2.34,
+                                boxstyle="round,pad=0,rounding_size=0.08",
+                                fc="#fafafa", ec=NPU_LIGHT, lw=1.1, zorder=1))
+    ax.text(0.92, 2.25, "XDNA1 NPU service (6 contexts)", fontsize=10.0,
+            fontweight="bold", ha="left", va="center", color=NPU)
+
+    npu_boxes = [
+        (1.56, "Layout backbone\n(ResNet-50vd, bf16)"),
+        (0.89, "OCR recognition\n(13 conv segments)"),
+        (0.22, "Whisper-large encoder\n(int8, c23b)"),
+    ]
+    for by, label in npu_boxes:
+        _rbox(ax, 0.92, by, 4.14, 0.55, NPU_PALE, NPU, label,
+              tc=INK, fs=9.8, fw="bold")
+
+    # Arrows from the Host CPU box to each of the 4 other boxes
+    trunk_x = 0.48
+    targets_y = [3.02, 1.835, 1.165, 0.495]
+    ax.plot([trunk_x, trunk_x], [targets_y[-1], 3.94],
+            color=CPU_DARK, lw=1.6, solid_capstyle="round", zorder=3)
+    for ty in targets_y:
+        ax.annotate("", xy=(0.92, ty), xytext=(trunk_x, ty),
+                    arrowprops=dict(arrowstyle="-|>", color=CPU_DARK, lw=1.6,
+                                    mutation_scale=12, shrinkA=0, shrinkB=0),
+                    zorder=4)
+
+    finish(fig, "who-runs-what.png",
+           "Static workload placement across host CPU, iGPU, and XDNA1 NPU.",
+           y=0.02)
+
+
+def layer_dataflow():
+    fig, ax = plt.subplots(figsize=(6.4, 4.9))
+    fig.subplots_adjust(left=0.015, right=0.985, top=0.97, bottom=0.05)
+    ax.set_xlim(0, 6.4)
+    ax.set_ylim(0.0, 4.90)
+    ax.axis("off")
+
+    ax.text(0.10, 4.68, "Data flow of one layer (c20f vs c21f+)",
+            fontsize=13, fontweight="bold", ha="left", va="center", color=INK)
+
+    def arrow(p0, p1, col=CPU_DARK):
+        ax.annotate("", xy=p1, xytext=p0,
+                    arrowprops=dict(arrowstyle="-|>", color=col, lw=1.5,
+                                    mutation_scale=12, shrinkA=0, shrinkB=0),
+                    zorder=4)
+
+    def wrap_arrow(x_end, y_top_mid, x_start, y_bot_mid, y_mid, label=None, col=CPU_DARK):
+        y_top_bot = y_top_mid - 0.31
+        y_bot_top = y_bot_mid + 0.31
+        ax.plot([x_end, x_end, x_start],
+                [y_top_bot, y_mid, y_mid],
+                color=col, lw=1.5, solid_joinstyle="round", zorder=3)
+        ax.annotate("", xy=(x_start, y_bot_top), xytext=(x_start, y_mid),
+                    arrowprops=dict(arrowstyle="-|>", color=col, lw=1.5,
+                                    mutation_scale=12, shrinkA=0, shrinkB=0),
+                    zorder=4)
+        if label:
+            ax.text((x_end + x_start) / 2, y_mid + 0.04, label,
+                    ha="center", va="bottom", fontsize=9.6, color=INK,
+                    bbox=dict(boxstyle="round,pad=0.14", fc="#fafafa", ec="none"))
+
+    # Top group: c20f (host in the loop)
+    ax.add_patch(FancyBboxPatch((0.08, 2.48), 6.24, 1.98,
+                                boxstyle="round,pad=0,rounding_size=0.08",
+                                fc="#fafafa", ec=CPU, lw=1.1, zorder=1))
+    ax.text(0.24, 4.26, "c20f: host in the loop", fontsize=10.2, fontweight="bold",
+            ha="left", va="center", color=CPU_DARK)
+
+    bh = 0.62
+    r1_y1, r1_y2 = 3.46, 2.62
+    g = 0.22
+    x0 = 0.24
+    top_l1 = [
+        (1.36, "LN1 + quantise\nNPU", False),
+        (1.00, "QKV int8\nNPU", False),
+        (1.70, "host: read back, pack\nQ, K^T, V tiles", True),
+        (1.20, "attention E3d\nNPU", False),
+    ]
+    cx = x0
+    centers_l1 = []
+    for w, txt, is_host in top_l1:
+        if is_host:
+            _rbox(ax, cx, r1_y1, w, bh, CPU_BG, CPU_DARK, txt,
+                  tc=INK, fs=9.6, ls="--", lw=1.3)
+        else:
+            _rbox(ax, cx, r1_y1, w, bh, NPU_PALE, NPU, txt,
+                  tc=INK, fs=9.6, lw=1.2)
+        centers_l1.append((cx, cx + w, cx + w / 2))
+        cx += w + g
+    for i in range(len(centers_l1) - 1):
+        arrow((centers_l1[i][1], r1_y1 + bh / 2),
+              (centers_l1[i + 1][0], r1_y1 + bh / 2))
+
+    top_l2 = [
+        (1.42, "host: unpack O\nto row-major", True),
+        (1.22, "O-proj, LN2\nNPU", False),
+        (1.24, "FC1 + GELU\nNPU", False),
+        (1.38, "FC2 + residual\nNPU", False),
+    ]
+    cx = x0
+    centers_l2 = []
+    for w, txt, is_host in top_l2:
+        if is_host:
+            _rbox(ax, cx, r1_y2, w, bh, CPU_BG, CPU_DARK, txt,
+                  tc=INK, fs=9.6, ls="--", lw=1.3)
+        else:
+            _rbox(ax, cx, r1_y2, w, bh, NPU_PALE, NPU, txt,
+                  tc=INK, fs=9.6, lw=1.2)
+        centers_l2.append((cx, cx + w, cx + w / 2))
+        cx += w + g
+    for i in range(len(centers_l2) - 1):
+        arrow((centers_l2[i][1], r1_y2 + bh / 2),
+              (centers_l2[i + 1][0], r1_y2 + bh / 2))
+
+    wrap_arrow(centers_l1[-1][2], r1_y1 + bh / 2,
+               centers_l2[0][2], r1_y2 + bh / 2,
+               y_mid=3.35)
+
+    # Bottom group: c21f and later
+    ax.add_patch(FancyBboxPatch((0.08, 0.12), 6.24, 2.16,
+                                boxstyle="round,pad=0,rounding_size=0.08",
+                                fc="#fafafa", ec=NPU_LIGHT, lw=1.1, zorder=1))
+    ax.text(0.24, 2.08,
+            "c21f and later: layout in DMA descriptors (c23a: FC2 in context X)",
+            fontsize=10.0, fontweight="bold", ha="left", va="center", color=NPU)
+
+    r2_y1, r2_y2 = 1.30, 0.26
+    b_l1 = [
+        (0.24, 1.34, "LN1 + quantise\nNPU"),
+        (1.80, 0.96, "QKV int8\nNPU"),
+        (4.94, 1.22, "attention E3f\nNPU"),
+    ]
+    for bx, bw, txt in b_l1:
+        _rbox(ax, bx, r2_y1, bw, bh, NPU_PALE, NPU, txt, tc=INK, fs=9.6, lw=1.2)
+    arrow((0.24 + 1.34, r2_y1 + bh / 2), (1.80, r2_y1 + bh / 2), col=NPU)
+    arrow((1.80 + 0.96, r2_y1 + bh / 2), (4.94, r2_y1 + bh / 2), col=NPU)
+    ax.text((2.76 + 4.94) / 2, r2_y1 + bh / 2 + 0.08,
+            "DMA BDs gather Q, K, V\n(K transposed in matmul load)",
+            ha="center", va="bottom", fontsize=9.2, color=INK)
+
+    b_l2 = [
+        (0.24, 1.62, "O-proj, LN2\nNPU"),
+        (2.36, 1.62, "FC1 + GELU\nNPU"),
+        (4.48, 1.68, "FC2 + residual\nNPU, in context X"),
+    ]
+    for bx, bw, txt in b_l2:
+        _rbox(ax, bx, r2_y2, bw, bh, NPU_PALE, NPU, txt, tc=INK, fs=9.6, lw=1.2)
+    arrow((0.24 + 1.62, r2_y2 + bh / 2), (2.36, r2_y2 + bh / 2), col=NPU)
+    arrow((2.36 + 1.62, r2_y2 + bh / 2), (4.48, r2_y2 + bh / 2), col=NPU)
+
+    wrap_arrow(4.94 + 1.22 / 2, r2_y1 + bh / 2,
+               0.24 + 1.62 / 2, r2_y2 + bh / 2,
+               y_mid=1.06, label="DMA BDs write O row-major", col=NPU)
+
+    finish(fig, "layer-dataflow.png",
+           "Solid orange border: NPU pass. Dashed grey border: host step.",
+           y=0.02)
+
+
+def encoder_split():
+    fig, ax = plt.subplots(figsize=(6.2, 1.35))
+    fig.subplots_adjust(left=0.015, right=0.985, top=0.95, bottom=0.14)
+    ax.set_xlim(0, 6.2)
+    ax.set_ylim(0.0, 1.15)
+    ax.axis("off")
+
+    bw, bh, by = 1.84, 0.78, 0.18
+    gap = 0.28
+    x0 = 0.06
+    boxes = [
+        (CPU_BG, CPU, INK, "CPU frontend\n(log-mel + conv stem)"),
+        (NPU, NPU, "white", "NPU encoder\n(32 layers, int8, c23b)"),
+        (CPU_BG, CPU, INK, "CPU decoder\n(outside this example)"),
+    ]
+    for i, (fc, ec, tc, txt) in enumerate(boxes):
+        bx = x0 + i * (bw + gap)
+        _rbox(ax, bx, by, bw, bh, fc, ec, txt, tc=tc, fs=9.5, fw="bold", lw=1.3)
+        if i < len(boxes) - 1:
+            ax.annotate("", xy=(bx + bw + gap, by + bh / 2),
+                        xytext=(bx + bw, by + bh / 2),
+                        arrowprops=dict(arrowstyle="-|>", color=CPU_DARK,
+                                        lw=1.8, mutation_scale=14,
+                                        shrinkA=1, shrinkB=1))
+
+    finish(fig, "encoder-split.png",
+           "Whisper-large pipeline split: only the 32 encoder layers run on the NPU.",
+           y=0.07)
+
+
 if __name__ == "__main__":
     load_spreading()
     offload_scorecard()
@@ -571,3 +791,6 @@ if __name__ == "__main__":
     whisper_steps()
     whisper_cpu()
     whisper_stages()
+    who_runs_what()
+    layer_dataflow()
+    encoder_split()

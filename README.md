@@ -10,24 +10,7 @@ Unofficial project, not affiliated with or endorsed by AMD. Status: v0.1, verifi
 
 ## Who runs what
 
-```mermaid
-flowchart LR
-    subgraph CPU["Host CPU"]
-        orch["Orchestration, layout enc/dec,<br/>OCR det, Whisper stem + decoder"]
-    end
-    subgraph IGPU["iGPU"]
-        llm["Local LLM"]
-    end
-    subgraph NPU["XDNA1 NPU service (6 contexts)"]
-        layout["Layout backbone<br/>(ResNet-50vd, bf16)"]
-        ocr["OCR recognition<br/>(13 conv segments)"]
-        whisper["Whisper-large encoder<br/>(int8, c23b)"]
-    end
-    orch --> layout
-    orch --> ocr
-    orch --> whisper
-    orch --> llm
-```
+![Workload placement across Host CPU, iGPU, and the XDNA1 NPU service](docs/img/who-runs-what.png)
 
 ## Offload scorecard
 

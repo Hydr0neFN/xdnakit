@@ -8,13 +8,7 @@ Runs the 32-layer int8 encoder of Whisper-large (Breeze-ASR-25, 1280 hidden, 20 
 
 ## Pipeline split
 
-```mermaid
-flowchart LR
-    fe["CPU frontend<br/>(log-mel + conv stem)"]
-    npu["NPU encoder<br/>(32 layers, int8, c23b)"]
-    dec["CPU decoder<br/>(outside this example)"]
-    fe --> npu --> dec
-```
+![Whisper-large pipeline split from CPU frontend through NPU encoder to CPU decoder](../../docs/img/encoder-split.png)
 
 Only the 32 encoder layers run on the NPU. The host uses numpy and `pyxrt` only, and handles the convolution stem, `ln_post`, one weight copy per layer, and 4 pad-row clears per layer.
 
