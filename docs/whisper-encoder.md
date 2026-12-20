@@ -177,6 +177,9 @@ Lab scripts: [../examples/whisper-encoder/c26a/](../examples/whisper-encoder/c26
   keeps the old numerics and is bit-identical.
 - FastFlowLM targets XDNA2 (`npu2`). Its kernels and xclbins do not run on XDNA1. Only the ideas
   were taken.
+- bf16 encoder re-test (2026-12-20, service `c27a`): 4.261 s, 0.709 CPU-s and 75.2 J per window vs
+  2.258 s, 0.168 CPU-s and 31.7 J for int8 `c26a`. CER 0.91 vs 0.97 % (difference CI95 -0.32 to +0.47
+  pp, includes 0). bf16 stays the fallback only. Details: [benchmarks.md](benchmarks.md#whisper-bf16-vs-int8-re-test-2026-12-20).
 - `c23a` needs no merged xclbin. An earlier plan expected a merged xclbin with runtime BD and lock
   changes (estimate -0.07 s per window). The instruction-stream prelude measured -0.082 s per
   window at the client.

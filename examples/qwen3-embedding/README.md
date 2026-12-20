@@ -83,7 +83,7 @@ The engine holds one NPU hardware context.
 
 ## Measured numbers
 
-Status: **preliminary (2026-12-18, one Ryzen 7040 laptop, other jobs may have shared the host; re-measure pending)**.
+Status: measured 2026-12-18 on one Ryzen 7040 laptop; batch numbers re-measured 2026-12-20 with no other NPU job running.
 
 Quality vs `llama.cpp` `Q8_0` on 330 texts (weights rounded to bf16):
 
@@ -105,6 +105,16 @@ Latency (p50, with `host_pack.so`):
 | 32 docs | 7.5 s |
 
 Launch floor: 1.29-1.44 ms per launch (DDR-bound), 224 launches per pass.
+
+NPU vs iGPU (Vulkan, `llama.cpp`), re-test 2026-12-20:
+
+| Batch | NPU wall | iGPU wall | NPU host CPU | iGPU host CPU | NPU energy | iGPU energy |
+|---|---|---|---|---|---|---|
+| 8 texts | 1.70 s | 0.50 s | 1.91 CPU-s | 0.12 CPU-s | 52.9 J | 20.0 J |
+| 32 texts | 7.52 s | 2.07 s | 8.89 CPU-s | 0.51 CPU-s | 231.7 J | 85.4 J |
+
+On this machine the NPU path is slower and uses more host CPU than the iGPU path, so the iGPU keeps the embedding work.
+The host CPU cost comes from per-launch host packing (224 launches per pass).
 
 ## Limits
 

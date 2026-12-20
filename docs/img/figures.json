@@ -203,5 +203,18 @@
     "llm_alone": [49.29, 49.42],
     "next_to_c26a_saturated": 44.478,
     "next_to_c26a_paced": 45.176
+  },
+  "bf16_retest": {
+    "note": "2026-12-20 re-test with the c27a service: Whisper encoder bf16 (5 contexts) vs live int8 (c26a artifact), 53 windows of 30 s, mean of 2 runs. CER paired over 53 windows. Mixed queue = 53 Whisper + 39 layout + 20 OCR.",
+    "arms": ["int8 (live c26a)", "bf16 (5 contexts)"],
+    "s_per_window": [2.258, 4.261],
+    "cpu_s_per_window": [0.168, 0.709],
+    "j_per_window": [31.7, 75.2],
+    "cer_pct": [0.97, 0.91],
+    "cer_delta_pp": 0.06,
+    "cer_ci95_pp": [-0.32, 0.47],
+    "mixed_queue_npu_busy_s": [130.7, 242.7],
+    "mixed_queue_cpu_s": [12.7, 47.1],
+    "mixed_queue_j": [1860, 4165]
   }
 }

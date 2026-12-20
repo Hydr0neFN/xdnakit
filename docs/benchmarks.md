@@ -52,6 +52,39 @@ pages and 20 OCR pages (mean of 2 runs per arm, 2026-12-20): total wall time 138
 package energy 2079 to 1880 J. Outputs are identical (Whisper 53/53, layout and OCR 59/59). The encoder artifact is `c26a` in
 both arms.*
 
+## Whisper bf16 vs int8 re-test (2026-12-20)
+
+![Whisper encoder bf16 vs int8 on the NPU: wall time, host CPU, energy and CER per 30 s window](img/bf16-vs-int8.png)
+
+*Re-test of the bf16 NPU encoder with the live `c27a` service. The bf16 encoder uses 5 contexts; the live int8 encoder is the
+`c26a` artifact. 53 windows of 30 s, mean of 2 runs per arm.*
+
+| Per 30 s window | int8 (live `c26a`) | bf16 (5 contexts) |
+|---|---|---|
+| Wall time | 2.258 s | 4.261 s |
+| Host CPU | 0.168 CPU-s | 0.709 CPU-s |
+| Package energy | 31.7 J | 75.2 J |
+| CER (53 windows, paired) | 0.97 % | 0.91 % |
+
+- The CER difference (int8 - bf16) is +0.06 pp, CI95 [-0.32, +0.47] pp. The interval includes 0, so bf16 gives no clear quality gain.
+- In one mixed queue (53 Whisper windows, 39 layout pages, 20 OCR pages), bf16 keeps the NPU busy 242.7 s instead of 130.7 s.
+  Host CPU is 47.1 instead of 12.7 CPU-s, and energy is 4165 instead of 1860 J. Layout and OCR pages wait about 1.8x longer.
+- Decision: int8 stays the live encoder. The bf16 encoder is only the fallback for a non-finite int8 output (0 uses since 2026-12-18).
+- Checks: 53/53 windows OK in every valid arm. The int8 output is bit-identical to `c26a` (53/53). dmesg shows 0 `-19` errors.
+  The service socket was active again after the run.
+- Known limit: a bf16 run with 2 contexts (the fallback setup) was stopped at window 13 by the 5 GiB memory limit of its
+  container (`-12` out-of-memory). That arm is not counted.
+
+### Qwen3-Embedding-0.6B: NPU vs iGPU (2026-12-20)
+
+| Batch | NPU wall | iGPU wall | NPU host CPU | iGPU host CPU | NPU energy | iGPU energy |
+|---|---|---|---|---|---|---|
+| 8 texts | 1.70 s | 0.50 s | 1.91 CPU-s | 0.12 CPU-s | 52.9 J | 20.0 J |
+| 32 texts | 7.52 s | 2.07 s | 8.89 CPU-s | 0.51 CPU-s | 231.7 J | 85.4 J |
+
+- Output quality is the same: cosine vs the live embeddings min 0.9975, mean 0.9994 (330 texts).
+- The NPU path is 3.4 to 3.6x slower and uses 15 to 17x the host CPU. It does not move load off the CPU, so the embedding stays on the iGPU.
+
 ## ResNet-50vd layout backbone
 
 Model: `docling-project/docling-layout-heron`, 640x640 page, bf16, whole graph = 1 run,

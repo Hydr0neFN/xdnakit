@@ -832,6 +832,38 @@ def mixed_queue():
            y=-0.08)
 
 
+def bf16_retest():
+    m = D["bf16_retest"]
+    fig, axes = plt.subplots(1, 4, figsize=(12.4, 3.7), gridspec_kw={"wspace": 0.45})
+    panels = [
+        (axes[0], "Wall time", m["s_per_window"], "s per 30 s window", "{:.2f} s"),
+        (axes[1], "Host CPU time", m["cpu_s_per_window"], "CPU-s per window", "{:.3f}"),
+        (axes[2], "Package energy", m["j_per_window"], "J per window", "{:.1f} J"),
+        (axes[3], "Error rate (CER)", m["cer_pct"], "CER %, 53 windows", "{:.2f} %"),
+    ]
+    for ax, title, vals, unit, fmt in panels:
+        ax.bar([0, 1], vals, color=[NPU, CPU], width=0.56)
+        top = max(vals)
+        for i, v in enumerate(vals):
+            ax.text(i, v + top * 0.03, fmt.format(v), ha="center", va="bottom",
+                    fontsize=11, fontweight="bold", color=INK)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["int8\n(live c26a)", "bf16\n(5 contexts)"], fontsize=10.0)
+        ax.set_ylim(0, top * 1.30)
+        ax.set_ylabel(unit)
+        ax.set_title(title, loc="left", fontsize=12, fontweight="bold")
+        clean(ax, "y")
+    lo, hi = m["cer_ci95_pp"]
+    fig.suptitle("Whisper encoder on the NPU: bf16 needs 4.2x the host CPU and 2.4x the energy of int8, with no clear CER gain",
+                 x=0.01, ha="left", y=1.05, fontsize=13, fontweight="bold")
+    finish(fig, "bf16-vs-int8.png",
+           f"Re-test 2026-12-20, Ryzen 5 7640U (XDNA1), service c27a, 53 windows, mean of 2 runs. CER difference int8 - bf16 = +{m['cer_delta_pp']:.2f} pp, "
+           f"CI95 [{lo:+.2f}, {hi:+.2f}] pp (includes 0).\n"
+           f"Mixed queue (53 Whisper + 39 layout + 20 OCR): NPU busy {m['mixed_queue_npu_busy_s'][0]:.0f} vs {m['mixed_queue_npu_busy_s'][1]:.0f} s, "
+           f"host CPU {m['mixed_queue_cpu_s'][0]:.1f} vs {m['mixed_queue_cpu_s'][1]:.1f} CPU-s, {m['mixed_queue_j'][0]} vs {m['mixed_queue_j'][1]} J.",
+           y=-0.08)
+
+
 if __name__ == "__main__":
     load_spreading()
     offload_scorecard()
@@ -850,3 +882,4 @@ if __name__ == "__main__":
     layer_dataflow()
     encoder_split()
     mixed_queue()
+    bf16_retest()
