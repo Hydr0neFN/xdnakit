@@ -69,7 +69,11 @@ both arms.*
 - The CER difference (int8 - bf16) is +0.06 pp, CI95 [-0.32, +0.47] pp. The interval includes 0, so bf16 gives no clear quality gain.
 - In one mixed queue (53 Whisper windows, 39 layout pages, 20 OCR pages), bf16 keeps the NPU busy 242.7 s instead of 130.7 s.
   Host CPU is 47.1 instead of 12.7 CPU-s, and energy is 4165 instead of 1860 J. Layout and OCR pages wait about 1.8x longer.
-- Decision: int8 stays the live encoder. The bf16 encoder is only the fallback for a non-finite int8 output (0 uses since 2026-12-18).
+- Feasibility for other models: a full bf16 model runs on XDNA1 with the quality of the reference (Whisper-large
+  encoder: same CER as int8; Qwen3-Embedding-0.6B: cosine min 0.9975). Use bf16 when an int8 build fails your quality
+  check (int8 Qwen3-Embedding: cosine min 0.982 to 0.985). Expect about 1.9x the wall time, 4.2x the host CPU and 2.4x
+  the energy of a tuned int8 chain on this machine.
+- Decision for this machine: int8 stays the live encoder. The bf16 encoder is only the fallback for a non-finite int8 output (0 uses since 2026-12-18).
 - Checks: 53/53 windows OK in every valid arm. The int8 output is bit-identical to `c26a` (53/53). dmesg shows 0 `-19` errors.
   The service socket was active again after the run.
 - Known limit: a bf16 run with 2 contexts (the fallback setup) was stopped at window 13 by the 5 GiB memory limit of its

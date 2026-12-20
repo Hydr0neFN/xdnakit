@@ -58,7 +58,7 @@ Full breakdown and character-error notes live in [docs/benchmarks.md](docs/bench
 Runs the 32-layer int8 Whisper-large encoder (Breeze-ASR-25) on the NPU. Since `c24a`, the convolution stem also runs on the NPU (bf16). The host makes the log-mel input, and the decoder stays on the CPU.
 Live artifact `c26a` uses 0.17 host CPU-s and 2.26 s wall per 30 s window (CPU encoder: ~13 CPU-s and 3.5 s). The package draws 13.7 to 14.1 W (31.4 J per window) while it encodes.
 An older test (2026-12-16, bf16 NPU encoder) measured 18.7 W on the NPU vs 43.1 W on the CPU. No CPU run was measured with the `c26a` method.
-A bf16 re-test (2026-12-20) gives the same CER within the noise (0.91 vs 0.97 %, CI95 of the difference includes 0) but 4.2x the host CPU and 2.4x the energy of int8, so int8 stays live ([chart](docs/benchmarks.md#whisper-bf16-vs-int8-re-test-2026-12-20)).
+A bf16 re-test (2026-12-20) gives the same CER within the noise (0.91 vs 0.97 %, CI95 of the difference includes 0) but 4.2x the host CPU and 2.4x the energy of int8, so int8 stays live here. bf16 is still a working path for a model whose int8 build fails its quality check ([chart](docs/benchmarks.md#whisper-bf16-vs-int8-re-test-2026-12-20)).
 `c24a` changes the output: 0 of 53 windows are bit-identical to `c23b`, and the character error rate goes from 0.74 % to 0.97 % (+0.23 percentage points, limit +0.3). `c25a` and `c26a` are bit-identical to `c24a` (53 of 53).
 See [examples/whisper-encoder/](examples/whisper-encoder/README.md) and [docs/whisper-encoder.md](docs/whisper-encoder.md).
 
