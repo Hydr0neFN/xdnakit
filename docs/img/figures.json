@@ -1,5 +1,5 @@
 {
-  "_note": "Verified numbers from README.md, examples/whisper-encoder/README.md, docs/ARCHITECTURE.md, and caller-verified 2026-12-19 load-spreading measurements. Machine: Ryzen 5 7640U laptop, XDNA1.",
+  "_note": "Verified numbers from README.md, examples/whisper-encoder/README.md, docs/ARCHITECTURE.md, caller-verified 2026-12-19 load-spreading measurements, and the A/B sessions of c24a, c25a, c26a (2026-12-19) and c27a (2026-12-20). Machine: Ryzen 5 7640U laptop, XDNA1.",
   "backbone_ms_per_page": {
     "previous_engine_total": 133.6,
     "current_total": 116.0,
@@ -47,18 +47,26 @@
     }
   },
   "whisper_cpu_vs_npu": {
-    "note": "Whisper-large encoder per 30 s window. CPU encoder vs NPU live build c23b. Host CPU-s for CPU encoder is approximate (~13).",
-    "live_build": "c23b",
+    "note": "Whisper-large encoder per 30 s window. CPU encoder vs NPU encoder artifact c26a (live service c27a, 2026-12-20). NPU: client median s/window and cgroup CPU-s/window of 106 windows (53 x 2 runs). Host CPU-s for CPU encoder is approximate (~13). The CPU/NPU package power pair is an older test (2026-12-16, bf16 NPU encoder); no CPU arm was measured with the c26a method.",
+    "live_build": "c26a",
+    "live_server": "c27a",
     "wall_s_per_window": {
       "cpu": 3.5,
-      "npu": 2.4
+      "npu": 2.256
     },
     "host_cpu_s_per_window": {
       "cpu": 13.0,
       "cpu_approx": true,
-      "npu": 0.4
+      "npu": 0.1655
+    },
+    "npu_c26a_power": {
+      "note": "RAPL package power during the 53-window encode loop, 2 runs (W), and mean package energy per window (J)",
+      "package_w": [13.673, 14.084],
+      "j_per_window": 31.42
     },
     "package_power_w": {
+      "note": "older test, 2026-12-16, bf16 NPU encoder (not the int8 chain)",
+      "date": "2026-12-16",
       "cpu": 43.1,
       "npu": 18.7
     }
@@ -71,22 +79,35 @@
     "llm_plus_whisper_npu": 11.5
   },
   "whisper_encoder": {
-    "note": "Whisper-large encoder NPU step history, 53 windows x 2 rounds, bit-identical output across 53/53 windows. c23b matches c23a speed with one fewer NPU context. c22a has no host CPU-s value in this series.",
+    "note": "Whisper-large encoder NPU step history, 53 windows x 2 rounds per A/B. c20f to c23b: each step bit-identical to the previous one (53/53). c23b reserves 3 hardware contexts instead of 4 (the chain uses the same 3). c24a moves the conv stem to the NPU (bf16): 0/53 bit-identical vs c23b, CER 0.74 % -> 0.97 % (+0.23 pp, gate +0.3). c25a (width-5 contexts) and c26a (fc2 on 20 cores) are bit-identical to c24a (53/53). c22a has no host CPU-s value in this series.",
     "artifacts": [
       "c20f",
       "c21f",
       "c22a",
       "c22c",
       "c23a",
-      "c23b"
+      "c23b",
+      "c24a",
+      "c25a",
+      "c26a"
     ],
+    "history_end": "c23b",
+    "output_change_at": "c24a",
+    "step_labels": {
+      "c24a": "stem\non NPU",
+      "c25a": "5 cols",
+      "c26a": "20-core\nfc2"
+    },
     "s_per_window": [
       2.69,
       2.58,
       2.5,
       2.48,
       2.4,
-      2.4
+      2.4,
+      2.34,
+      2.347,
+      2.256
     ],
     "host_cpu_s_per_window": [
       0.61,
@@ -94,9 +115,20 @@
       null,
       0.4,
       0.4,
-      0.4
+      0.4,
+      0.172,
+      0.168,
+      0.1655
     ],
+    "j_per_window": {
+      "note": "RAPL package J per window, 2 runs per A/B session",
+      "c23b": [37.5, 38.5],
+      "c24a": [33.2, 35.0],
+      "c25a": [32.29],
+      "c26a": [31.03, 31.82]
+    },
     "bit_identical_windows": "53/53",
+    "cer_change_c24a_pp": 0.23,
     "stage_ms": {
       "c20f": {
         "frontend": 97,
@@ -118,8 +150,16 @@
         "attention": 477,
         "rest": 1384,
         "other": 33
+      },
+      "c26a": {
+        "frontend": 27,
+        "lnq": 439,
+        "attention": 479,
+        "rest": 1279,
+        "other": 32
       }
     },
+    "stage_ms_c26a_note": "c26a: journal medians of the c26a A/B (106 requests, 2026-12-19); frontend runs on the NPU (since c24a); other = client median 2256 ms minus the sum of the stages",
     "attention_parts_ms": {
       "c20f": {
         "pack": 149,
@@ -135,12 +175,33 @@
         "pack": 1,
         "npu": 475,
         "unpack": 1
+      },
+      "c26a": {
+        "pack": 1,
+        "npu": 477,
+        "unpack": 1
       }
     },
     "fc2_launch_ms": {
       "note": "wall time of the FC2 launch per window (sum over 32 layers), median of 51 journal lines of the c23a A/B round 2; c22c runs FC2 on its own context, c23a inside context X",
       "c22c": 785,
-      "c23a": 705
+      "c23a": 705,
+      "c26a_note": "c26a A/B session (2026-12-19): c25a 705 ms, c26a 585 ms (fc2 on 20 cores incl. column 0)",
+      "c26a": 585
     }
+  },
+  "mixed_queue": {
+    "note": "NPU service, one mixed queue of 53 Whisper windows + 39 layout pages + 20 OCR pages, 2 runs per arm, 2026-12-20. base = c26a service (OCR context loaded and released per page); c27a = OCR context stays resident. Outputs identical: Whisper 53/53, layout + OCR 59/59.",
+    "arms": ["c26a service", "c27a service"],
+    "total_wall_s": [138.263, 132.478],
+    "cpu_s": [18.746, 12.816],
+    "package_j": [2078.54, 1879.78],
+    "ocr_loads_per_run": [20, 1]
+  },
+  "llm_coexist_c26a": {
+    "note": "iGPU LLM (Qwen3.5-2B Q4_K_XL, Vulkan, llama-bench tg128), t/s, c26a A/B sessions (ab1, tg2, tg3). Next to the c26a encoder loop: saturated loop and paced loop (equal work).",
+    "llm_alone": [49.29, 49.42],
+    "next_to_c26a_saturated": 44.478,
+    "next_to_c26a_paced": 45.176
   }
 }

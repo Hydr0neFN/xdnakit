@@ -11,9 +11,10 @@ Regenerate charts with `python docs/img/make_figures.py`.
 
 | Workload | Metric | CPU baseline | NPU offload | Notes |
 |---|---|---|---|---|
-| Whisper-large encoder (per 30 s window) | Wall time | 3.5 s | 2.40 s | Live build `c23b` |
-| Whisper-large encoder (per 30 s window) | Host CPU time | ~13 CPU-s | 0.40 CPU-s | Live build `c23b` (~97 % freed) |
-| Whisper-large encoder (while encoding) | Package power | 43.1 W | 18.7 W | Live build `c23b` |
+| Whisper-large encoder (per 30 s window) | Host CPU time | ~13 CPU-s | 0.1655 CPU-s | Live artifact `c26a` (~98.7 % freed) |
+| Whisper-large encoder (per 30 s window) | Wall time | 3.5 s | 2.256 s | Live artifact `c26a` |
+| Whisper-large encoder (while encoding) | Package power | not measured | 13.67 / 14.08 W (31.42 J per window) | Live artifact `c26a`, 53-window encode loop, 2 runs |
+| Whisper-large encoder (while encoding) | Package power | 43.1 W | 18.7 W | Older test, 2026-12-16, bf16 NPU encoder (not the int8 chain) |
 | Document pipeline (per page, 100 pages) | Wall time | 1.284 s | 0.852 s | -33.7 %; earlier 229 ms backbone build |
 | Document pipeline (per page, 100 pages) | Host CPU time | 5.11 CPU-s | 2.29 CPU-s | -54.2 % as reported; earlier 229 ms backbone build |
 | OCR recognition (4 pages, 4 runs) | Wall time | 924 to 2009 ms | 868 to 1846 ms | NPU/CPU ratio 0.71 to 1.14; 13 conv segments off CPU |
@@ -30,6 +31,26 @@ Token generation speed of a local LLM on the iGPU while Whisper runs alongside i
 
 In this older bf16-era test, the NPU run is slightly slower than the CPU run
 (11.5 vs 11.9 t/s) because the NPU and iGPU share system memory bandwidth.
+
+Newer test with `c26a` (Qwen3.5-2B Q4_K_XL on the iGPU, Vulkan, `llama-bench` tg128, 10 runs per segment):
+
+| Run | iGPU LLM decode speed (t/s) |
+|---|---|
+| LLM alone | 49.29 to 49.42 |
+| LLM + Whisper `c26a` on NPU, encoder loop at full rate | 44.48 (`c25a` in the same test: 44.74) |
+| LLM + Whisper `c26a` on NPU, encoder loop paced (same work as `c25a`) | 45.18 (`c25a`: 45.00) |
+
+At full rate the `c26a` loop encodes 17 windows per 29 s segment instead of 16, so it does more work in the same time.
+
+## NPU service mixed queue (`c27a`)
+
+![NPU service c27a vs c26a: total wall time, host CPU time and package energy of one mixed queue](img/mixed-queue.png)
+
+*The NPU service on the verified machine (not part of this repo) runs layout, OCR and Whisper. Since `c27a`, it keeps the OCR
+context loaded between pages (before: one load and one release per OCR page). One mixed queue of 53 Whisper windows, 39 layout
+pages and 20 OCR pages (mean of 2 runs per arm, 2026-12-20): total wall time 138.3 to 132.5 s, host CPU 18.75 to 12.82 CPU-s,
+package energy 2079 to 1880 J. Outputs are identical (Whisper 53/53, layout and OCR 59/59). The encoder artifact is `c26a` in
+both arms.*
 
 ## ResNet-50vd layout backbone
 
@@ -126,14 +147,15 @@ Measurements on the same machine:
 - int8 large GEMM: 4.44 TOPS with int32 sums and bf16 output; 4.70 TOPS with int8 out.
 - bf16 large GEMM: 1.95 TFLOPS (from an earlier design, not re-measured).
 - Fused attention: 11.0 ms per Whisper-large encoder layer on random data (12.53 ms before E3d).
-- Whisper-large encoder end to end: 2.40 s per 30 s window with `c23a`/`c23b` (2.69 s with `c20f`
-  in the same test session, 3.20 s before the data-movement rework of the GEMM passes).
+- Whisper-large encoder end to end: 2.256 s per 30 s window with `c26a` (2.40 s with `c23a`/`c23b`,
+  2.69 s with `c20f`, 3.20 s before the data-movement rework of the GEMM passes).
   See [whisper-encoder.md](whisper-encoder.md) and
   [../examples/whisper-encoder/README.md](../examples/whisper-encoder/README.md).
 - Stand-alone int8 GEMM on all 20 cores (column 0 included, with a locally patched toolchain;
   shim DMA of column 0 avoided because the one probe that used it hung): 5.55 TOPS, 1.245x a
-  16-core run in the same test session. The encoder passes do not use 20 cores yet, and that code
-  is not in this repo.
+  16-core run in the same test session. Since `c26a`, the encoder FC2 pass runs on 20 cores (column 0 included):
+  705 to 585 ms per window. Its lab scripts are in
+  [../examples/whisper-encoder/c26a/](../examples/whisper-encoder/c26a/); the stand-alone GEMM probe code is not in this repo.
 
 For peaks, rooflines, levers, and bounds see [xdna1/README.md](xdna1/README.md) and
 [xdna1/peak-and-roofline.md](xdna1/peak-and-roofline.md).

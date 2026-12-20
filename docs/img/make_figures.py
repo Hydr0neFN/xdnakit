@@ -127,8 +127,8 @@ def load_spreading():
          f"~{w['host_cpu_s_per_window']['cpu']:.0f} → {w['host_cpu_s_per_window']['npu']:.2f} CPU-s/window"),
         (3.69, 2.68, "Documents (host CPU)",
          f"{p['cpu_s_per_page']['cpu_only']:.2f} → {p['cpu_s_per_page']['npu_backbone']:.2f} CPU-s/page"),
-        (6.52, 2.68, "Whisper package power",
-         f"{w['package_power_w']['cpu']:.1f} → {w['package_power_w']['npu']:.1f} W"),
+        (6.52, 2.68, f"Whisper on NPU ({w['live_build']}), package power",
+         f"{min(w['npu_c26a_power']['package_w']):.1f}–{max(w['npu_c26a_power']['package_w']):.1f} W"),
     ]
     for cx, cw, clab, cval in cards:
         ax.add_patch(FancyBboxPatch((cx, -0.10), cw, 0.66,
@@ -138,20 +138,22 @@ def load_spreading():
         ax.text(cx + cw / 2, 0.11, cval, ha="center", va="center", fontsize=10.5, fontweight="bold", color=INK)
 
     finish(fig, "load-spreading.png",
-           "Verified on Ryzen 5 7640U (XDNA1). 6 hardware contexts: layout 1, OCR 1, Whisper c23a 3 (c23b: one fewer). Documents figure uses earlier 229 ms build.",
+           f"Verified on Ryzen 5 7640U (XDNA1). Live NPU service {w['live_server']}, at most 6 hardware contexts: layout 1, Whisper int8 chain 3,\n"
+           "OCR 1 (stays resident), bf16 fallback only on demand. Documents figure uses earlier 229 ms build.",
            y=0.02)
 
 
 def offload_scorecard():
+    build = D["whisper_cpu_vs_npu"]["live_build"]
     w = D["whisper_cpu_vs_npu"]["host_cpu_s_per_window"]
     p = D["pipeline_100_pages"]["cpu_s_per_page"]
 
     fig, axes = plt.subplots(1, 2, figsize=(10.6, 3.5), gridspec_kw={"wspace": 0.56})
 
     panels = [
-        (axes[0], "Whisper encoder (live build c23b)",
+        (axes[0], f"Whisper encoder (live, {build})",
          [w["cpu"], w["npu"]], [f"~{w['cpu']:.0f} CPU-s", f"{w['npu']:.2f} CPU-s"],
-         18.5, "host CPU-s per 30 s window", "-97 %"),
+         18.5, "host CPU-s per 30 s window", f"{100 * (w['npu'] / w['cpu'] - 1):.1f} %"),
         (axes[1], "Document pipeline (earlier 229 ms build)",
          [p["cpu_only"], p["npu_backbone"]], [f"{p['cpu_only']:.2f} CPU-s", f"{p['npu_backbone']:.2f} CPU-s"],
          7.4, "host CPU-s per page", f"{D['pipeline_100_pages']['reported_change_pct']['cpu']:.1f} %"),
@@ -180,7 +182,7 @@ def offload_scorecard():
              ha="center", va="top", fontsize=9.8, color=INK,
              bbox=dict(boxstyle="round,pad=0.35", fc="#f5f5f5", ec="#dddddd", lw=0.8))
     finish(fig, "offload-scorecard.png",
-           "Two linear panels, both starting at 0, so 0.40 CPU-s stays visible. Ryzen 5 7640U (XDNA1). Documents change % as reported in the 100-page run.",
+           f"Two linear panels, both starting at 0, so {w['npu']:.2f} CPU-s stays visible. Ryzen 5 7640U (XDNA1). Documents change % as reported in the 100-page run.",
            y=-0.16)
 
 
@@ -253,18 +255,21 @@ def whisper_offload_steps():
     cpu_s = w["host_cpu_s_per_window"]
     xs = list(range(len(names)))
 
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10.0, 5.2), sharex=True,
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10.6, 5.6), sharex=True,
                                    gridspec_kw={"hspace": 0.30})
+    brk = names.index(w["output_change_at"]) - 0.5      # output changes between c23b and c24a
 
     # Top panel: wall s/window
     bar_cols = [CPU] + [CPU_DARK] * (len(names) - 2) + [NPU]
     ax1.bar(xs, wall, color=bar_cols, width=0.60)
     for i, v in enumerate(wall):
         ax1.text(i, v + 0.06, f"{v:.2f} s", ha="center", va="bottom",
-                 fontsize=10.5, fontweight="bold", color=INK)
-    ax1.text(len(names) - 1, wall[-1] * 0.45, "−1 NPU\ncontext",
-             ha="center", va="center", fontsize=8.8, color="white", fontweight="bold")
-    ax1.set_ylim(0, max(wall) * 1.24)
+                 fontsize=10.2, fontweight="bold", color=INK)
+    for name, lab in w["step_labels"].items():
+        i = names.index(name)
+        ax1.text(i, wall[i] * 0.45, lab, ha="center", va="center", fontsize=8.2,
+                 color="white", fontweight="bold")
+    ax1.set_ylim(0, max(wall) * 1.42)
     ax1.set_ylabel("wall s per 30 s window")
     ax1.set_title("Wall time per 30 s window", loc="left", fontsize=11.5, fontweight="bold")
     clean(ax1, "y")
@@ -276,8 +281,8 @@ def whisper_offload_steps():
     v_col = [CPU if i == 0 else (NPU if i == len(names) - 1 else CPU_DARK) for i in v_idx]
     ax2.bar(v_idx, v_val, color=v_col, width=0.56)
     for i, v in valid:
-        ax2.text(i, v + 0.018, f"{v:.2f}", ha="center", va="bottom",
-                 fontsize=10.5, fontweight="bold", color=INK)
+        ax2.text(i, v + 0.018, f"{v:.2f}" if v >= 0.2 else f"{v:.3f}", ha="center", va="bottom",
+                 fontsize=10.2, fontweight="bold", color=INK)
     for i, v in enumerate(cpu_s):
         if v is None:
             ax2.text(i, 0.03, "no data", ha="center", va="bottom",
@@ -290,10 +295,21 @@ def whisper_offload_steps():
                   fontsize=11.5, fontweight="bold")
     clean(ax2, "y")
 
-    fig.suptitle(f"Whisper NPU steps c20f → c23b: wall time and host CPU drop, output bit-identical ({w['bit_identical_windows']})",
+    # Output change marker between c23b and c24a
+    for ax in (ax1, ax2):
+        ax.axvline(brk, color=CPU_DARK, lw=1.2, ls="--", zorder=0)
+    ax1.text(brk - 0.08, max(wall) * 1.30, f"bit-identical {w['bit_identical_windows']} at each step",
+             ha="right", va="center", fontsize=9.2, color=MUTED)
+    ax1.text(brk + 0.08, max(wall) * 1.30,
+             f"{w['output_change_at']}: output changes (0/53 bit-identical,\n"
+             f"CER +{w['cer_change_c24a_pp']:.2f} pp); then {w['bit_identical_windows']} again",
+             ha="left", va="center", fontsize=9.2, color=MUTED)
+
+    fig.suptitle(f"Whisper NPU steps {names[0]} → {names[-1]}: wall time and host CPU drop",
                  x=0.01, ha="left", y=1.01, fontsize=13, fontweight="bold")
     finish(fig, "whisper-offload-steps.png",
-           "Ryzen 5 7640U (XDNA1), 53 windows of 30 s, 2 rounds. c23b matches c23a speed with one fewer NPU context. c22a host CPU-s not plotted (no value).",
+           "Ryzen 5 7640U (XDNA1), 53 windows of 30 s, 2 runs per A/B. c24a runs the conv stem on the NPU in bf16 (CER 0.74 → 0.97 %, gate +0.3 pp).\n"
+           "c25a: all contexts 5 columns wide. c26a: fc2 on 20 cores (live). c23b only reserves 3 contexts instead of 4. c22a host CPU-s not plotted (no value).",
            y=-0.04)
 
 
@@ -323,22 +339,20 @@ def llm_coexist():
 
 def whisper_cpu_vs_npu():
     w = D["whisper_cpu_vs_npu"]
-    fig, axes = plt.subplots(1, 3, figsize=(10.4, 3.8), gridspec_kw={"wspace": 0.34})
+    pw = w["npu_c26a_power"]
+    old = w["package_power_w"]
+    wall, cpu_s = w["wall_s_per_window"], w["host_cpu_s_per_window"]
+    npu_lab = f"NPU\n({w['live_build']})"
+    fig, axes = plt.subplots(1, 3, figsize=(10.6, 3.9), gridspec_kw={"wspace": 0.38})
     panels = [
-        (axes[0], "Wall time",
-         [w["wall_s_per_window"]["cpu"], w["wall_s_per_window"]["npu"]],
-         [f"{w['wall_s_per_window']['cpu']:.1f} s", f"{w['wall_s_per_window']['npu']:.2f} s"],
-         "s per 30 s window"),
-        (axes[1], "Host CPU time",
-         [w["host_cpu_s_per_window"]["cpu"], w["host_cpu_s_per_window"]["npu"]],
-         [f"~{w['host_cpu_s_per_window']['cpu']:.0f}", f"{w['host_cpu_s_per_window']['npu']:.2f}"],
-         "CPU-s per 30 s window"),
-        (axes[2], "Package power",
-         [w["package_power_w"]["cpu"], w["package_power_w"]["npu"]],
-         [f"{w['package_power_w']['cpu']:.1f} W", f"{w['package_power_w']['npu']:.1f} W"],
-         "W while encoding"),
+        (axes[0], "Wall time", [wall["cpu"], wall["npu"]],
+         [f"{wall['cpu']:.1f} s", f"{wall['npu']:.2f} s"], "s per 30 s window", npu_lab),
+        (axes[1], "Host CPU time", [cpu_s["cpu"], cpu_s["npu"]],
+         [f"~{cpu_s['cpu']:.0f}", f"{cpu_s['npu']:.2f}"], "CPU-s per 30 s window", npu_lab),
+        (axes[2], f"Package power\n(older test, {old['date']})", [old["cpu"], old["npu"]],
+         [f"{old['cpu']:.1f} W", f"{old['npu']:.1f} W"], "W while encoding", "NPU\n(bf16 encoder)"),
     ]
-    for ax, title, vals, labs, unit in panels:
+    for ax, title, vals, labs, unit, xl in panels:
         ax.bar([0, 1], vals, color=[CPU, NPU], width=0.56)
         top = max(vals)
         for i, (v, lab) in enumerate(zip(vals, labs)):
@@ -348,17 +362,21 @@ def whisper_cpu_vs_npu():
         ax.text(0.5, top * 1.19, f"{drop:.0f} %", ha="center", va="bottom",
                 fontsize=11, fontweight="bold", color=NPU)
         ax.set_xticks([0, 1])
-        ax.set_xticklabels(["CPU", f"NPU\n({w['live_build']})"], fontsize=10.5)
+        ax.set_xticklabels(["CPU", xl], fontsize=10.5)
         ax.set_ylim(0, top * 1.35)
         ax.set_ylabel(unit)
         ax.set_title(title, loc="left", fontsize=12, fontweight="bold")
         clean(ax, "y")
 
-    fig.suptitle(f"Whisper-large encoder ({w['live_build']}): 97 % less host CPU and 57 % less power than CPU",
-                 x=0.01, ha="left", y=1.04, fontsize=13.5, fontweight="bold")
+    cut_cpu = 100 * (1 - cpu_s["npu"] / cpu_s["cpu"])
+    cut_wall = 100 * (1 - wall["npu"] / wall["cpu"])
+    fig.suptitle(f"Whisper-large encoder ({w['live_build']}): {cut_cpu:.0f} % less host CPU and {cut_wall:.0f} % less wall time than CPU",
+                 x=0.01, ha="left", y=1.06, fontsize=13.5, fontweight="bold")
     finish(fig, "whisper-cpu-vs-npu.png",
-           "Ryzen 5 7640U (XDNA1), per 30 s window. CPU host CPU-s is approximate (~13). Live build c23b.",
-           y=-0.06)
+           f"Ryzen 5 7640U (XDNA1), per 30 s window. NPU: artifact {w['live_build']} (live service {w['live_server']}), 106 windows. CPU host CPU-s is approximate (~13).\n"
+           f"Power panel: older test ({old['date']}, bf16 NPU encoder). {w['live_build']} int8 encode loop: {min(pw['package_w']):.1f}–{max(pw['package_w']):.1f} W package, "
+           f"{pw['j_per_window']:.1f} J/window; no CPU arm measured that way.",
+           y=-0.08)
 
 
 def backbone_time():
@@ -475,7 +493,8 @@ def columns():
 
 def whisper_steps():
     w = D["whisper_encoder"]
-    names, vals = w["artifacts"], w["s_per_window"]
+    end = w["artifacts"].index(w["history_end"]) + 1           # historical chart: c20f to c23b only
+    names, vals = w["artifacts"][:end], w["s_per_window"][:end]
     cols = [CPU] + [CPU_DARK] * (len(vals) - 2) + [NPU]
     fig, ax = plt.subplots(figsize=(9.8, 3.8))
     ax.bar(range(len(vals)), vals, color=cols, width=0.58)
@@ -497,7 +516,8 @@ def whisper_steps():
 
 def whisper_cpu():
     w = D["whisper_encoder"]
-    names, vals = w["artifacts"], w["host_cpu_s_per_window"]
+    end = w["artifacts"].index(w["history_end"]) + 1           # historical chart: c20f to c23b only
+    names, vals = w["artifacts"][:end], w["host_cpu_s_per_window"][:end]
     valid = [(i, v) for i, v in enumerate(vals) if v is not None]
     cols = [CPU if i == 0 else (NPU if i == len(names) - 1 else CPU_DARK) for i, _ in valid]
     fig, ax = plt.subplots(figsize=(9.8, 3.8))
@@ -526,14 +546,14 @@ def whisper_cpu():
 def whisper_stages():
     w = D["whisper_encoder"]["stage_ms"]
     order = [
-        ("frontend", BLUE, "frontend (CPU)"),
+        ("frontend", BLUE, "frontend (CPU; NPU in c26a)"),
         ("lnq", SKY, "layer norm + QKV (NPU)"),
         ("attention", GREEN, "attention incl. host pack / unpack"),
         ("rest", PURPLE, "O-proj, FC1, FC2 (NPU)"),
         ("other", CPU, "other"),
     ]
-    fig, ax = plt.subplots(figsize=(10.0, 3.6))
-    rows = ["c23a", "c20f"]
+    fig, ax = plt.subplots(figsize=(10.0, 4.1))
+    rows = ["c26a", "c23a", "c20f"]
     for y, name in enumerate(rows):
         left = 0
         for key, col, lab in order:
@@ -547,14 +567,16 @@ def whisper_stages():
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels(rows, fontsize=11, fontweight="bold")
     ax.set_xlim(0, 3100)
-    ax.set_xlabel("ms per window (median of 51 requests)")
-    ax.set_title("Where the time goes: attention loses host pack / unpack, FC2 loses a context switch",
+    ax.set_xlabel("ms per window (NPU journal median)")
+    ax.set_title("Where the time goes: host pack / unpack gone, then a context switch,\n"
+                 "then the stem moves to the NPU and FC2 uses 20 cores",
                  loc="left", fontsize=12.5, fontweight="bold")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.26), ncol=3, frameon=False, fontsize=9.2)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3, frameon=False, fontsize=9.2)
     clean(ax)
     finish(fig, "whisper-stages.png",
-           "NPU journal of A/B round 2, 51 requests. Ryzen 5 7640U, 2026-12-19. 'other' = layer-weight waits, X copy, ln_post.",
-           y=-0.36)
+           "NPU journal medians. c20f, c23a: A/B round 2, 51 requests. c26a: c26a A/B, 106 requests. Ryzen 5 7640U, 2026-12-19.\n"
+           "'other' = layer-weight waits, X copy, ln_post (client median minus the stages).",
+           y=-0.25)
 
 
 def who_runs_what():
@@ -574,7 +596,7 @@ def who_runs_what():
     ax.text(0.34, 4.70, "Host CPU", fontsize=10.0, fontweight="bold",
             ha="left", va="center", color=CPU_DARK)
     _rbox(ax, 0.34, 3.94, 4.72, 0.60, CPU_BG, CPU,
-          "Orchestration, layout enc/dec,\nOCR det, Whisper stem + decoder",
+          "Orchestration, layout enc/dec,\nOCR det, Whisper log-mel + decoder",
           tc=INK, fs=9.8, fw="bold")
 
     # iGPU group
@@ -590,13 +612,14 @@ def who_runs_what():
     ax.add_patch(FancyBboxPatch((0.76, 0.08), 4.46, 2.34,
                                 boxstyle="round,pad=0,rounding_size=0.08",
                                 fc="#fafafa", ec=NPU_LIGHT, lw=1.1, zorder=1))
-    ax.text(0.92, 2.25, "XDNA1 NPU service (6 contexts)", fontsize=10.0,
+    w = D["whisper_cpu_vs_npu"]
+    ax.text(0.92, 2.25, f"XDNA1 NPU service ({w['live_server']}, max 6 contexts)", fontsize=10.0,
             fontweight="bold", ha="left", va="center", color=NPU)
 
     npu_boxes = [
         (1.56, "Layout backbone\n(ResNet-50vd, bf16)"),
-        (0.89, "OCR recognition\n(13 conv segments)"),
-        (0.22, "Whisper-large encoder\n(int8, c23b)"),
+        (0.89, "OCR recognition\n(13 conv segments, resident)"),
+        (0.22, f"Whisper-large encoder + conv stem\n(int8, {w['live_build']})"),
     ]
     for by, label in npu_boxes:
         _rbox(ax, 0.92, by, 4.14, 0.55, NPU_PALE, NPU, label,
@@ -748,18 +771,19 @@ def layer_dataflow():
 
 
 def encoder_split():
-    fig, ax = plt.subplots(figsize=(6.2, 1.35))
+    fig, ax = plt.subplots(figsize=(6.9, 1.35))
     fig.subplots_adjust(left=0.015, right=0.985, top=0.95, bottom=0.14)
-    ax.set_xlim(0, 6.2)
+    ax.set_xlim(0, 6.9)
     ax.set_ylim(0.0, 1.15)
     ax.axis("off")
 
-    bw, bh, by = 1.84, 0.78, 0.18
+    bw, bh, by = 2.07, 0.78, 0.18
     gap = 0.28
     x0 = 0.06
+    build = D["whisper_cpu_vs_npu"]["live_build"]
     boxes = [
-        (CPU_BG, CPU, INK, "CPU frontend\n(log-mel + conv stem)"),
-        (NPU, NPU, "white", "NPU encoder\n(32 layers, int8, c23b)"),
+        (CPU_BG, CPU, INK, "CPU frontend\n(log-mel)"),
+        (NPU, NPU, "white", f"NPU encoder ({build})\nstem + 32 int8 layers"),
         (CPU_BG, CPU, INK, "CPU decoder\n(outside this example)"),
     ]
     for i, (fc, ec, tc, txt) in enumerate(boxes):
@@ -773,8 +797,39 @@ def encoder_split():
                                         shrinkA=1, shrinkB=1))
 
     finish(fig, "encoder-split.png",
-           "Whisper-large pipeline split: only the 32 encoder layers run on the NPU.",
+           f"Live split ({build}): the conv stem (since c24a) and the 32 encoder layers run on the NPU.\n"
+           "The example library (c23b) still runs the conv stem on the CPU.",
            y=0.07)
+
+
+def mixed_queue():
+    m = D["mixed_queue"]
+    fig, axes = plt.subplots(1, 3, figsize=(10.6, 3.7), gridspec_kw={"wspace": 0.40})
+    panels = [
+        (axes[0], "Total wall time", m["total_wall_s"], "s per queue", "{:.1f} s"),
+        (axes[1], "Host CPU time", m["cpu_s"], "CPU-s per queue", "{:.2f}"),
+        (axes[2], "Package energy", m["package_j"], "J per queue", "{:.0f} J"),
+    ]
+    for ax, title, vals, unit, fmt in panels:
+        ax.bar([0, 1], vals, color=[CPU, NPU], width=0.56)
+        top = max(vals)
+        for i, v in enumerate(vals):
+            ax.text(i, v + top * 0.03, fmt.format(v), ha="center", va="bottom",
+                    fontsize=11, fontweight="bold", color=INK)
+        ax.text(0.5, top * 1.19, f"{100 * (vals[1] / vals[0] - 1):.1f} %", ha="center", va="bottom",
+                fontsize=11, fontweight="bold", color=NPU)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["c26a service", "c27a service\n(OCR resident)"], fontsize=10.0)
+        ax.set_ylim(0, top * 1.35)
+        ax.set_ylabel(unit)
+        ax.set_title(title, loc="left", fontsize=12, fontweight="bold")
+        clean(ax, "y")
+    fig.suptitle("NPU service c27a: the OCR context stays loaded, so a mixed queue needs less host CPU",
+                 x=0.01, ha="left", y=1.05, fontsize=13, fontweight="bold")
+    finish(fig, "mixed-queue.png",
+           "One queue: 53 Whisper windows + 39 layout pages + 20 OCR pages, mean of 2 runs per arm, Ryzen 5 7640U, 2026-12-20.\n"
+           f"OCR context loads per run: {m['ocr_loads_per_run'][0]} → {m['ocr_loads_per_run'][1]}. Outputs identical (Whisper 53/53, layout + OCR 59/59).",
+           y=-0.08)
 
 
 if __name__ == "__main__":
@@ -794,3 +849,4 @@ if __name__ == "__main__":
     who_runs_what()
     layer_dataflow()
     encoder_split()
+    mixed_queue()
