@@ -15,7 +15,7 @@ Regenerate charts with `python docs/img/make_figures.py`.
 | Whisper-large encoder (per 30 s window) | Wall time | 3.5 s | 2.256 s | Live artifact `c26a` |
 | Whisper-large encoder (while encoding) | Package power | not measured | 13.67 / 14.08 W (31.42 J per window) | Live artifact `c26a`, 53-window encode loop, 2 runs |
 | Document pipeline (per page, 100 pages) | Wall time | 1.284 s | 0.852 s | -33.7 %; earlier 229 ms backbone build |
-| Document pipeline (per page, 100 pages) | Host CPU time | 5.11 CPU-s | 2.29 CPU-s | -54.2 % as reported; earlier 229 ms backbone build |
+| Document pipeline (per page, 100 pages) | Host CPU time | 5.11 CPU-s | 2.29 CPU-s | -55.2 %; earlier 229 ms backbone build |
 | OCR recognition (4 pages, 4 runs) | Wall time | 924 to 2009 ms | 868 to 1846 ms | NPU/CPU ratio 0.71 to 1.14; 13 conv segments off CPU |
 
 An older package power pair (2026-12-16, bf16 NPU encoder) is in [history.md](history.md#package-power-cpu-encoder-vs-bf16-npu-encoder-2026-12-16).
@@ -23,7 +23,7 @@ An older package power pair (2026-12-16, bf16 NPU encoder) is in [history.md](hi
 ![Host CPU-seconds freed per unit of work for Whisper and documents](img/offload-scorecard.png)
 
 *Two linear panels start at zero, so 0.17 CPU-s stays visible. Whisper (`c26a`) frees ~98.7 % of host CPU-s per window.
-Documents free 54.2 % per page (as reported; earlier 229 ms build). OCR wall time is about equal.*
+Documents free 55.2 % per page (earlier 229 ms build). OCR wall time is about equal.*
 
 ## Total output: iGPU LLM + Whisper encoder (`c27a`)
 
@@ -176,7 +176,7 @@ at 229 ms backbone, not re-measured with the 116 ms one (2026-12-16/17):
 | Metric | CPU only | NPU backbone | Change |
 |---|---|---|---|
 | Wall s/page | 1.284 | 0.852 | -33.7 % |
-| CPU-seconds/page | 5.11 | 2.29 | -54.2 % |
+| CPU-seconds/page | 5.11 | 2.29 | -55.2 % |
 
 The point of the NPU here is to free CPU time: the backbone costs about 2.0 CPU-s/page on the CPU
 and close to none on the NPU.

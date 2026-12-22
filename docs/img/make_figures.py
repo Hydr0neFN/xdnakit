@@ -75,7 +75,7 @@ def load_spreading():
     ax.set_ylim(-0.25, 4.9)
     ax.axis("off")
 
-    ax.text(0.15, 4.60, "Move ML work off CPU and iGPU onto the idle XDNA1 NPU",
+    ax.text(0.15, 4.60, "Move ML work off the CPU onto the idle XDNA1 NPU",
             fontsize=14, fontweight="bold", va="center", color=INK)
 
     # Column headers
@@ -137,7 +137,7 @@ def load_spreading():
                                     boxstyle="round,pad=0,rounding_size=0.06",
                                     fc="#f7f7f7", ec="#d8d8d8", lw=0.9))
         ax.text(cx + cw / 2, 0.37, clab, ha="center", va="center", fontsize=8.8, color=MUTED)
-        ax.text(cx + cw / 2, 0.11, cval, ha="center", va="center", fontsize=10.5, fontweight="bold", color=INK)
+        ax.text(cx + cw / 2, 0.11, cval, ha="center", va="center", fontsize=9.8, fontweight="bold", color=INK)
 
     finish(fig, "load-spreading.png",
            "Verified on Ryzen 5 7640U (XDNA1). The NPU programs take turns on the whole array (time sharing); they do not split its cores.\n"
@@ -202,11 +202,11 @@ def offload_scorecard():
     fig.suptitle("Host CPU-seconds freed per unit of work",
                  x=0.01, ha="left", y=1.05, fontsize=14, fontweight="bold")
     fig.text(0.5, -0.06,
-             "OCR (PP-OCRv6 small): 13 conv segments moved to NPU — wall time about equal (NPU/CPU 0.71–1.14), host CPU freed.",
+             "OCR (PP-OCRv6 small): 13 conv segments moved to NPU — wall time about equal (NPU/CPU 0.71–1.14).",
              ha="center", va="top", fontsize=9.8, color=INK,
              bbox=dict(boxstyle="round,pad=0.35", fc="#f5f5f5", ec="#dddddd", lw=0.8))
     finish(fig, "offload-scorecard.png",
-           f"Two linear panels, both starting at 0, so {w['npu']:.2f} CPU-s stays visible. Ryzen 5 7640U (XDNA1). Documents change % as reported in the 100-page run.",
+           f"Two linear panels, both starting at 0, so {w['npu']:.2f} CPU-s stays visible. Ryzen 5 7640U (XDNA1). Documents change % is computed from the two 100-page values.",
            y=-0.16)
 
 

@@ -111,3 +111,21 @@ hardware is 1612 GFLOPS, so the whole network runs at about 38 % of it and the b
 
 The kernels and designs are built with mlir-aie 1.5.0 and its pinned llvm-aie (Peano) inside a
 container, see [toolchain.md](toolchain.md). Build outputs go to `build*/` (not in git).
+
+## Hardware contexts on the verified service
+
+A hardware context is a loaded program, ready to run. It is not a share of the cores. The device holds at most 6.
+This is the NPU service on the verified machine (not part of this repo).
+
+Since `c25a`, every program of the service has a partition of all 5 columns from column 0, i.e. the whole 20-core array.
+The programs take turns on the whole array (time sharing); they are not spatial slices. Layout, OCR and most Whisper
+passes compute on columns 1 to 4 (16 cores) inside that partition. The Whisper FC2 pass computes on all 20 cores
+(`c26a`). Detail: [whisper-encoder.md](whisper-encoder.md#contexts-5-columns-wide-c25a).
+
+| Loaded program (hardware contexts) | Contexts | When loaded |
+|---|---|---|
+| Layout backbone | 1 | at service start; stays loaded |
+| Whisper int8 chain (contexts A, X, E3f) | 3 | at service start; stays loaded |
+| OCR recognition | 1 | at the first OCR page; stays loaded. Released after 60 s with no OCR page, or before a bf16 fallback run |
+| Whisper bf16 fallback | 0 (up to 2) | only on demand, when the int8 chain gives a non-finite output |
+| Total | 5 in steady state, at most 6 | the device limit is 6 |

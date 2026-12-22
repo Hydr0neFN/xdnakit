@@ -9,8 +9,6 @@ Machine for all rows: one Ryzen 5 7640U laptop, XDNA1 (`npu1`).
 Moved from the README and from benchmarks.md on 2026-12-20. This test used the bf16-era NPU encoder, not the int8 chain.
 It was added to the repo on 2026-12-19; the exact run date is not recorded.
 
-![Older bf16-era test: iGPU LLM decode speed alone and next to the Whisper encoder on CPU or NPU](img/llm-coexist.png)
-
 | Run | iGPU LLM decode speed (t/s) |
 |---|---|
 | LLM alone | 13.7 |

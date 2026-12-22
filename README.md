@@ -1,8 +1,8 @@
 # xdnakit
 
-xdnakit moves ML work from the CPU and iGPU to the idle XDNA1 NPU. The machine then does more work at the same time. Time and power come second.
+Ryzen 7040 and 8040 laptops carry an XDNA1 NPU next to the CPU and iGPU. xdnakit gives it real work, taken off the CPU: document layout, OCR and the Whisper speech encoder. The point is that the machine gets more done at once. Time and power come second.
 
-Example: the Whisper-large encoder needs 0.17 instead of ~13 host CPU-s per 30 s window on the NPU. An LLM on the iGPU keeps 90 % of its decode speed while the NPU encodes 25 windows per minute next to it. With the encoder on the CPU, the LLM keeps 86 % and only 6 windows per minute get done.
+Speech shows it best. Encoding 30 s of audio with Whisper-large costs about 13 CPU-seconds on the CPU and 0.17 on the NPU. While the NPU encodes 25 such windows a minute, a local LLM on the iGPU still runs at 90 % of its normal speed. Put the same encoder on the CPU and the LLM drops to 86 %, with only 6 windows a minute done.
 
 Unofficial; not affiliated with AMD. v0.1, verified on one machine (Ryzen 5 7640U).
 
@@ -14,25 +14,13 @@ Unofficial; not affiliated with AMD. v0.1, verified on one machine (Ryzen 5 7640
 
 ![Workload placement: host CPU, iGPU LLM, and one XDNA1 NPU array that the loaded programs share in time](docs/img/who-runs-what.png)
 
-The host CPU runs the orchestration and the parts of each model that stay on the host. The iGPU runs a local LLM. One NPU service on the verified machine (not part of this repo) runs layout, OCR, and the Whisper encoder on the NPU.
+The CPU keeps the orchestration and the parts of each model that stay on the host. The iGPU runs the local LLM. The NPU gets layout, OCR and the Whisper encoder, all served on my machine by one service that is not part of this repo (the repo has the engine, a layout and OCR server, and the encoder as an example).
 
-The NPU does not split its cores between these programs. Since `c25a`, every program of the service has a partition of all 5 columns from column 0, i.e. the whole 20-core array. The programs take turns on the whole array (time sharing); they are not spatial slices. Layout, OCR, and most Whisper passes compute on columns 1 to 4 (16 cores) inside that partition. The Whisper FC2 pass computes on all 20 cores (`c26a`). Detail: [docs/whisper-encoder.md](docs/whisper-encoder.md#contexts-5-columns-wide-c25a).
-
-A hardware context is a loaded program, ready to run. It is not a share of the cores. The device holds at most 6.
-
-| Loaded program (hardware contexts) | Contexts | When loaded |
-|---|---|---|
-| Layout backbone | 1 | at service start; stays loaded |
-| Whisper int8 chain (contexts A, X, E3f) | 3 | at service start; stays loaded |
-| OCR recognition | 1 | at the first OCR page; stays loaded. Released after 60 s with no OCR page, or before a bf16 fallback run |
-| Whisper bf16 fallback | 0 (up to 2) | only on demand, when the int8 chain gives a non-finite output |
-| Total | 5 in steady state, at most 6 | the device limit is 6 |
-
-A mixed queue of all three workloads on one NPU: [docs/benchmarks.md](docs/benchmarks.md#npu-service-mixed-queue-c27a).
+The three programs do not split the NPU's cores between them. Each one gets the whole array and they take turns. A loaded, ready-to-run program occupies a "hardware context"; the chip holds at most 6, and my service uses 5 in steady state. Which program loads when: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#hardware-contexts-on-the-verified-service). All three in one queue: [docs/benchmarks.md](docs/benchmarks.md#npu-service-mixed-queue-c27a).
 
 ## Coexistence with an iGPU LLM
 
-The LLM on the iGPU and the Whisper encoder on the NPU work at the same time. The machine gets more total work done than with the encoder on the CPU.
+The fair question is whether the NPU just steals from the LLM, since both share memory bandwidth. It steals a little. The CPU encoder steals more.
 
 ![iGPU LLM decode speed, Whisper windows per minute, and free CPUs for four setups](docs/img/llm-coexist.png)
 
@@ -43,12 +31,9 @@ The LLM on the iGPU and the Whisper encoder on the NPU work at the same time. Th
 | LLM + Whisper on NPU, full rate | 44.5 (−10 %) | 25.4 | 11.1 |
 | LLM + Whisper on NPU, paced to the CPU rate | 48.2 (−2 %) | 6.0 | 11.2 |
 
-- Encoder on the NPU instead of the CPU: the encoder does 4.2x the windows, and the LLM is also faster (44.5 vs 42.5 t/s).
-- Same encoder work (6 windows/min): the LLM loses 2 % next to the NPU and 14 % next to the CPU encoder.
-- The LLM loses a little speed next to the NPU because the iGPU and the NPU share the memory bandwidth. The CPU cores stay free.
-- Package power is about 43 W in all four setups (the power limit), so the extra work costs no extra package power.
+At the same encoder rate (6 windows a minute) the LLM loses 2 % next to the NPU and 14 % next to the CPU encoder. At full rate the NPU does 4.2x the windows and the LLM is still faster than with the CPU encoder. Package power sits at about 43 W, the power limit, in all four setups.
 
-Test: Ryzen 5 7640U, live NPU service `c27a`, 2026-12-20. Qwen3.5-2B on the iGPU (`llama-bench` tg128); Whisper-large encoder, one 30 s window in flight.
+Test: Ryzen 5 7640U, 2026-12-20. Qwen3.5-2B on the iGPU (`llama-bench` tg128); Whisper-large encoder, one 30 s window in flight.
 
 Detail: [docs/benchmarks.md](docs/benchmarks.md#total-output-igpu-llm--whisper-encoder-c27a). Older tests: [docs/history.md](docs/history.md).
 
@@ -56,7 +41,7 @@ Detail: [docs/benchmarks.md](docs/benchmarks.md#total-output-igpu-llm--whisper-e
 
 ### Documents (layout)
 
-One static xclbin runs the ResNet-50vd backbone of `docling-project/docling-layout-heron` on the NPU (290 passes, 1 host call, 116.0 ms/page).
+docling's layout model finds the blocks on a page: text, tables, figures. Its convolution backbone (the ResNet-50vd of `docling-project/docling-layout-heron`) runs on the NPU as one static binary, 290 passes in a single host call, 116.0 ms per page.
 The encoder, decoder, stem `im2col`, and bf16 packing stay on the CPU.
 
 ![Document pipeline wall time and host CPU-seconds per page](docs/img/pipeline-cpu-vs-npu.png)
@@ -66,7 +51,7 @@ The encoder, decoder, stem `im2col`, and bf16 packing stay on the CPU.
 ### OCR
 
 PP-OCRv6 small runs text detection on the CPU (240 to 290 ms/page) and moves 13 flat 1x1 conv segments of text recognition to the NPU.
-Small pages below `MIN_Q` run fully on the CPU.
+Small pages stay fully on the CPU, because every NPU run has a fixed cost.
 
 ![OCR recognition time ranges per page on CPU and NPU](docs/img/ocr-ranges.png)
 
@@ -74,12 +59,14 @@ Small pages below `MIN_Q` run fully on the CPU.
 
 ### Whisper-large encoder
 
-The 32-layer int8 Whisper-large encoder (Breeze-ASR-25) and its convolution stem run on the NPU. The host makes the log-mel input, and the decoder stays on the CPU.
+The 32-layer int8 Whisper-large encoder (Breeze-ASR-25, a Whisper-large-v2 fine-tune) and its convolution stem run on the NPU. The host makes the log-mel input, and the decoder stays on the CPU.
 Per 30 s window, the encoder uses 0.17 host CPU-s and 2.26 s on the NPU, against ~13 CPU-s and 3.5 s on the CPU. It uses 31.4 J of package energy per window on the NPU. A bf16 encoder also runs; see [bf16 or int8](#bf16-or-int8).
 
 ![Whisper-large encoder CPU vs NPU: wall time and host CPU time per 30 s window](docs/img/whisper-cpu-vs-npu.png)
 
-*The live artifact `c26a` uses ~98.7 % less host CPU and 36 % less wall time than the CPU encoder. Step history and validation: [docs/whisper-encoder.md](docs/whisper-encoder.md) and [examples/whisper-encoder/](examples/whisper-encoder/README.md).*
+*About 98.7 % less host CPU and 36 % less wall time than the CPU encoder.*
+
+One catch if you build it yourself: the library build in [examples/whisper-encoder/](examples/whisper-encoder/README.md) reproduces an earlier step (`c23b`: 2.40 s and 0.40 CPU-s per window). The 2.26 s and 0.17 come from three later steps (`c24a` to `c26a`), which are there as lab scripts. Step history and validation: [docs/whisper-encoder.md](docs/whisper-encoder.md).
 
 ## bf16 or int8
 
@@ -113,7 +100,7 @@ Needs an XDNA1 laptop with `amdxdna`, XRT (`pyxrt`), and Python 3 (tested with 3
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python tools/prepare_model.py work/ --convert
-python -m server --model-dir work/model --backend cpu   # CPU smoke check
+python -m server --model-dir work/model --backend cpu   # server on the CPU, no NPU needed; Ctrl-C to stop
 
 # NPU layout server (builds xclbin in toolchain container)
 docker build --network host -t npucnn:pub -f docker/Dockerfile docker/
@@ -122,13 +109,15 @@ tools/make_artifacts.py --build build150 --weights work/engine/bb640_weights.bin
 python -m server --model-dir work/model --backend npu --artifacts work/artifacts
 ```
 
+The last line needs `pyxrt` on the host. If your Python cannot import it, run the server [in a container](docs/toolchain.md#server-in-a-container).
+
 Tests without an NPU: `python -m pytest -q tests`.
 
 ## Limits
 
 - XDNA1 only; verified on one Ryzen 5 7640U laptop. XDNA2 is untested.
 - A hung NPU design needs a reboot. Never reset the PCI device or reload `amdxdna` ([docs/safety.md](docs/safety.md)).
-- The device holds at most 6 hardware contexts (loaded programs). They take turns on the whole array; only one runs at a time. Live use: 5 in steady state, at most 6 ([Who runs what](#who-runs-what)).
+- Only one NPU program runs at a time, and at most 6 can be loaded ([Who runs what](#who-runs-what)).
 - Static batch-1 shapes only (layout 640x640; Whisper 1536 padded / 1500 valid); parts of each model stay on the CPU.
 - The server binds `127.0.0.1` with no authentication; do not expose it. Full limits list: [docs/safety.md](docs/safety.md).
 
