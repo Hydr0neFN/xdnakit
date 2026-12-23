@@ -24,7 +24,7 @@ version from `utils/peano-requirements.txt` of a newer mlir-aie release and upda
 The Debian XRT version is pinned too and can leave trixie-backports the same way. The five packages (`libxrt2`,
 `libxrt-npu2`, `libxrt-utils`, `libxrt-utils-npu`, `python3-xrt`) are in the same release with a `SHA256SUMS` file: download
 them, copy them into the image and replace the `apt-get install -t trixie-backports` step by `apt-get install ./*.deb`.
-Debian keeps every version with its source at [snapshot.debian.org](https://snapshot.debian.org/source/xrt/).
+Debian keeps every version with its source at [snapshot.debian.org](https://snapshot.debian.org/package/xrt/).
 
 `design/toolchain.py` switches the workarounds that differ between mlir-aie 1.3.4 (the first version
 this engine was built on) and 1.5.0.
