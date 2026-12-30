@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 320" width="880" height="320" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+<rect width="880" height="320" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="30" y="36" font-size="18" font-weight="700" fill="#0f172a">XDNA1 Whisper-Large Encoder Evolution (Ryzen 5 7640U, npu1)</text>
+<text x="30" y="56" font-size="12" fill="#475569">Measured 53 × 30 s eval windows. c41a cuts idle wall time to 1.012 s/win (2.66× vs c20f); c45b adds int16 fc1 epilogue (12 cy/32 vals).</text>
+<rect x="26" y="76" width="445" height="218" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="42" y="100" font-size="13.5" font-weight="700" fill="#0f172a">Idle Wall Time per 30 s Window (seconds, lower better)</text>
+<text x="167" y="139" font-size="11.5" fill="#0f172a" text-anchor="end">c20f (baseline)</text>
+<rect x="175" y="126" width="165.9" height="20" rx="4" fill="#64748b"/>
+<text x="346.9" y="140" font-size="11.2" font-weight="700" fill="#64748b">2.690 s</text>
+<text x="458" y="140" font-size="10" fill="#475569" text-anchor="end">host pack/unpack</text>
+<text x="167" y="177" font-size="11.5" fill="#0f172a" text-anchor="end">c26a (public v0.1)</text>
+<rect x="175" y="164" width="139.1" height="20" rx="4" fill="#2563eb"/>
+<text x="320.1" y="178" font-size="11.2" font-weight="700" fill="#2563eb">2.256 s</text>
+<text x="458" y="178" font-size="10" fill="#475569" text-anchor="end">20-core fc2 + NPU stem</text>
+<text x="167" y="215" font-size="11.5" fill="#0f172a" text-anchor="end">c39a (multicast pkt)</text>
+<rect x="175" y="202" width="70.6" height="20" rx="4" fill="#0d9488"/>
+<text x="251.6" y="216" font-size="11.2" font-weight="700" fill="#0d9488">1.145 s</text>
+<text x="458" y="216" font-size="10" fill="#475569" text-anchor="end">60.7 s / 53 win</text>
+<text x="167" y="253" font-size="11.5" fill="#0f172a" text-anchor="end">c41a (int8 fc2)</text>
+<rect x="175" y="240" width="62.4" height="20" rx="4" fill="#16a34a"/>
+<text x="243.4" y="254" font-size="11.2" font-weight="700" fill="#16a34a">1.012 s</text>
+<text x="458" y="254" font-size="10" fill="#475569" text-anchor="end">53.65 s / 53 win</text>
+<rect x="490" y="76" width="364" height="218" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="506" y="100" font-size="13.5" font-weight="700" fill="#0f172a">Layer Pass Sum &amp; Live Next-to-LLM</text>
+<text x="618" y="139" font-size="11.5" fill="#0f172a" text-anchor="end">c44g (attn 6.36 ms)</text>
+<rect x="626" y="126" width="132.9" height="20" rx="4" fill="#ea580c"/>
+<text x="764.9" y="140" font-size="11.2" font-weight="700" fill="#ea580c">22.3 ms</text>
+<text x="626" y="158" font-size="10" fill="#475569">CER 0.81%</text>
+<text x="618" y="183" font-size="11.5" fill="#0f172a" text-anchor="end">c45b (k2x fc1 epi)</text>
+<rect x="626" y="170" width="126.4" height="20" rx="4" fill="#16a34a"/>
+<text x="758.4" y="184" font-size="11.2" font-weight="700" fill="#16a34a">21.2 ms</text>
+<text x="626" y="202" font-size="10" fill="#475569">fc1 5.06 → 3.97 ms</text>
+<line x1="506" y1="226" x2="838" y2="226" stroke="#e2e8f0"/>
+<text x="506" y="248" font-size="11.5" font-weight="600" fill="#0f172a">c45b vs c44g (next to LLM, 3 runs each):</text>
+<text x="506" y="268" font-size="11.2" fill="#16a34a">1.22 → 1.29 win/s · 35.2 → 33.4 J/win · LLM 25.9 → 25.8 t/s</text>
+<text x="30" y="309" font-size="10.5" fill="#475569">Next v0.2.0 targets: pipelined k2dq asm loop (qkv+o, currently ~36 cy/32 + 119 cy/block drain), heron layout (&lt;290 passes). CER gate: ≤ +0.5 pp.</text>
+</svg>
