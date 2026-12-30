@@ -1,12 +1,14 @@
 # XDNA1 `k2dq` — Pipelined Exact `int32 → bf16` Dequantization Epilogue Kernels
 
+**Experimental: not working on hardware, do not use.** The cycle counts and speed-up factors below come from a simulator; they are not measured speed.
+
 General-purpose, Apache-2.0 AIE2 assembly kernels for dequantizing exact `int32` matmul accumulators to `bfloat16` with per-channel scale (`dq`), per-token scale (`ds`), `fp32` bias, optional `bfloat16` residual add (`RES=1`), and `conv_even` rounding.
 
 - Works for **any** `DIM_M` (passed via `m_odd = DIM_M * 64 - 2176`) and **any** output half `h`.
 - Standard **4-column `npu1`** compatible (no column-0 dependency, no static calibration assumptions).
 - No lookup tables or scratch RAM required for the `U=8` variants; `U=2` shares a 256 B stack scratch buffer.
 
-## Verified Offline Results (Bit-Exact Cycle Sim + AMD `llvm-aie` Assembler)
+## Simulator Results (Bit-Exact Cycle Sim + AMD `llvm-aie` Assembler)
 
 Baseline compiler-generated C++ (`g9.s`, `RES=0` ~3,256 cy/half, `RES=1` ~5,320 cy/half):
 

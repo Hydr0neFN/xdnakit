@@ -65,7 +65,9 @@ On hardware (2026-12-19, against the `c23b` service, which was live then), the c
 - The chain uses 3 of 6 hardware contexts (A, X, E3f) from `c23a` to `c26a`. `c23b` only cut the reservation from 4 to 3. FC2 leaves context X in FC2 config, so the next launch must switch contexts.
 - A hung design needs a reboot ([../../docs/safety.md](../../docs/safety.md)). Full limits: [../../docs/whisper-encoder.md](../../docs/whisper-encoder.md).
 
-## Later steps: lab scripts of `c24a` to `c26a`
+## Later steps: lab scripts of `c24a` to `c26a` (experimental)
+
+Experimental: kept for reference, not tested outside the machine that built the artifacts.
 
 These folders hold the lab scripts that built the live artifacts, copied as used. Private paths were replaced with variables and internal project names were removed from comments and manifest notes; nothing else changed. They are not wired into `build.py`, and they need the earlier lab tree described below.
 

@@ -4,7 +4,7 @@ Ryzen 7040 and 8040 laptops carry an XDNA1 NPU next to the CPU and iGPU. xdnakit
 
 Speech shows it best. Encoding 30 s of audio with Whisper-large costs about 13 CPU-seconds on the CPU and 0.17 on the NPU. While the NPU encodes 25 such windows a minute, a local LLM on the iGPU still runs at 90 % of its normal speed. Put the same encoder on the CPU and the LLM drops to 86 %, with only 6 windows a minute done.
 
-Unofficial; not affiliated with AMD. v0.1, verified on one machine (Ryzen 5 7640U).
+Unofficial; not affiliated with AMD. v0.2.0, verified on one machine (Ryzen 5 7640U).
 
 ![Before and after load spreading across CPU, iGPU, and NPU](docs/img/load-spreading.png)
 

@@ -12,7 +12,7 @@ ablations, empty-kernel and repeat ladders), single-column timings and host-side
 | [attention.md](attention.md) | Fused flash attention, 20 heads, 11.0 ms per layer on random data, 11.9 to 12.1 ms median on real activations (12.53 ms with E3c, 16.12 ms before, 48.9 ms unfused); design, lazy rescale, memory-tile K/V replay, E3c softmax levers, E3d grouped-B mmul, real activations, compute-bound ablation |
 | [end-to-end.md](end-to-end.md) | Whisper-large encoder on the NPU with the int8 GEMM and fused attention: 4.534 s (mean) to 2.90 s (median) per 30 s window (v4a; the example library `c23b` reaches 2.40 s, the live artifact `c26a` 2.26 s), host CPU 1.02 s to 0.62 s per request, data-movement accounting of the in-model GEMM passes (A-traffic bound; E2c-structure passes 1.7x to 2.8x, FC2 attempt and why it was not adopted), quality gate (CER against the bf16 path) |
 | [dma-rules.md](dma-rules.md) | BD, lock and memory-tile limits met in these designs (hang rules: [../dma-rules.md](../dma-rules.md)) |
-| [c45b-and-v020-plan.md](c45b-and-v020-plan.md) | Whisper encoder `c39a`–`c45b` measured evolution (`1.012 s/win` idle at `c41a`, `21.2 ms/layer` at `c45b`), `v5w5` layout update, and v0.2.0 targets |
+| [c45b-and-v020-plan.md](c45b-and-v020-plan.md) | Whisper encoder `c39a`–`c45b` measured evolution (`1.012 s/win` idle at `c41a`, `21.2 ms/layer` at `c45b`), `v5w5` layout update, and later targets |
 | [../../examples/qwen3-embedding/README.md](../../examples/qwen3-embedding/README.md) | Qwen3-Embedding-0.6B (bf16) text embeddings on the NPU (preliminary numbers) |
 
 Summary against the 16-core peak (8.42 TOPS int8, 4.21 TFLOPS bf16); the 20-core row uses the 20-core peak (10.5 TOPS):
