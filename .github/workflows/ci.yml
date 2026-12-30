@@ -1,0 +1,17 @@
+# No NPU and no toolchain here: unit tests, and every graphs/*.json planned and written as MLIR text (build.py --dry).
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt pytest
+      - run: python -m pytest -q
+      - name: plan and write every graph
+        run: python design/build.py --dry $(basename -s .json -a graphs/*.json)
