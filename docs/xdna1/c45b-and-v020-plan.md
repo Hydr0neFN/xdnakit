@@ -34,7 +34,7 @@ Measured on Ryzen 5 7640U (`npu1`, XDNA1, 5 columns, width-5 contexts). Public `
 
 ## Next v0.2.0 Optimization Targets (Planned, Not Yet Measured)
 
-1. **`k2dq` pipelined asm epilogue (`qkv` + `o`)**: live compiled C++ loop (`g9.s`) runs `~36 cy/32 vals` in the inner loop plus a `~119 cy` drain/refill per block (`8` blocks/half). Replacing the per-block loop with a single 64-iteration modulo-scheduled loop (preserving exact `conv_even` bf16 rounding and optional residual add) targets eliminating the per-block prologue/epilogue bubbles.
+1. **`k2dq` pipelined asm epilogue (`qkv` + `o`) — OFFLINE VERIFIED, AWAITING LIVE NPU**: general-purpose kernels added under [`kernels/xdna1/k2dq/`](../../kernels/xdna1/k2dq/README.md) (`U=8` `k2dq_x0.s` `1,429 cy/half` `2.28×` / `k2dq_x1.s` `1,606 cy/half` `3.31×`; compact merged `U=2` `k2dq_u2.s` `1,956 B` combined, `2,352` / `2,915 cy/half`, `1.38×` / `1.83×`). All 4 passed `5`-seed bit-exact cycle simulation (`0 / 40,960` wrong `bf16`), `llvm-aie` assembly (`CLANG_RC=0`), and full 7-pass `ld.lld` link (`16,368 / 16,384 B` core PM). Live NPU A/B + CER validation pending.
 2. **Offline CP-SAT scheduling workflow**: run `ortools` CP-SAT scheduling + cycle simulation (`k2sim.py`) and Docker CPU-only builds before touching live NPU hardware.
 3. **Frontend guard**: `u_fe.bin` depends on bf16 kernels `k1_bf16` and `k2b` — keep them intact (per-pass tests do not cover the frontend).
 4. **`fc1` / `qkv` memory-tile double-buffering & control-packet drain tuning**: evaluate safely behind bit-exact / CER `<= +0.5 pp` gates with automatic rollback scripts.
