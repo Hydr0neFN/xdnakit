@@ -141,6 +141,7 @@ Seven boxes in all: 1 table, 2 text, 3 section headers, 1 page footer.
 Then the same server with the backbone on the NPU. Build its design (under a minute, no NPU used), pack it with the weights, start the server with the device:
 
 ```sh
+tools/dk.sh --npu python3 tools/doctor.py    # read-only check: nine PASS lines; a FAIL line says how to fix it
 BUILD=build150 tools/dk.sh python3 design/build.py bb640__dl_g0of1
 tools/dk.sh python3 tools/make_artifacts.py --build build150 --weights work/engine/bb640_weights.bin --out work/artifacts
 docker run -d --name xdnakit -p 127.0.0.1:8080:8080 -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w:ro" \
