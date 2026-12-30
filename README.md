@@ -94,24 +94,85 @@ Chart and checks: [docs/benchmarks.md](docs/benchmarks.md#whisper-bf16-vs-int8-r
 
 ## Quick start
 
-Needs an XDNA1 laptop with `amdxdna`, XRT (`pyxrt`), and Python 3 (tested with 3.14). Full steps and OCR/container commands: [docs/toolchain.md](docs/toolchain.md) and [docs/api.md](docs/api.md).
+The documented baseline is a Debian 13 (trixie) container: XRT 2.25, `pyxrt` and the build toolchain live in the images, the host only needs the kernel driver and Docker. Full steps, OCR and the other options: [docs/toolchain.md](docs/toolchain.md) and [docs/api.md](docs/api.md).
+
+You need:
+
+- An XDNA1 laptop (Ryzen 7040 or 8040) with the `amdxdna` kernel driver: `ls /dev/accel/accel0` lists the device (verified with Linux 7.0; the CPU steps need no NPU).
+- Docker, with your user in the `docker` and `render` groups; `git` and `curl`.
+- About 5 GB of disk: server image 4.4 GB (it includes the 2.3 GB toolchain image), `work/` 0.4 GB (model, weights, artifacts). Downloads are about 1.2 GB, once. Building the two images takes about 10 minutes.
 
 ```sh
-python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-python tools/prepare_model.py work/ --convert
-python -m server --model-dir work/model --backend cpu   # server on the CPU, no NPU needed; Ctrl-C to stop
+git clone https://github.com/Hydr0neFN/xdnakit
+cd xdnakit
+docker build --network host -t npucnn:pub -f docker/Dockerfile docker/     # toolchain: Debian, XRT, mlir-aie, Peano
+docker build --network host -t xdnakit:server -f docker/Dockerfile.server .   # + CPU torch (download.pytorch.org/whl/cpu)
 
-# NPU layout server (builds xclbin in toolchain container)
-docker build --network host -t npucnn:pub -f docker/Dockerfile docker/
-BUILD=build150 tools/dk.sh python3 design/build.py bb640__dl_g0of1
-tools/make_artifacts.py --build build150 --weights work/engine/bb640_weights.bin --out work/artifacts
-python -m server --model-dir work/model --backend npu --artifacts work/artifacts
+# the layout model (docling-layout-heron, pinned revision), converted to the NPU weight file
+docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w" xdnakit:server \
+  python tools/prepare_model.py work/ --convert
 ```
 
-The last line needs `pyxrt` on the host. If your Python cannot import it, run the server [in a container](docs/toolchain.md#server-in-a-container).
+Serve on the CPU first, no NPU needed:
 
-Tests without an NPU: `python -m pytest -q tests`.
+```sh
+docker run -d --name xdnakit -p 127.0.0.1:8080:8080 -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w:ro" \
+  xdnakit:server python -m server --model-dir work/model --backend cpu --host 0.0.0.0
+# retries until the server is up: "Recv failure" lines before the answer are normal
+curl -sS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/health
+echo
+examples/layout.sh examples/page.png
+docker stop xdnakit && docker rm xdnakit
+```
+
+`examples/page.png` is a synthetic page. The last answer has this form (boxes in pixels of the page; `...` marks what is left out here):
+
+```json
+{"status":"ok","layout":{"ready":true,"backend":"cpu","model":"docling-layout-heron"},"ocr":{"ready":false}}
+{"object":"layout","model":"docling-layout-heron","backend":"cpu","image":{"width":850,"height":1100},
+ "boxes":[{"label":"Table","label_id":8,"score":0.9861,"box":[79.35,515.29,771.95,717.88]},
+          {"label":"Text","label_id":9,"score":0.9492,"box":[79.65,209.01,722.73,298.14]},
+          ...],
+ "timings_ms":{...}}
+```
+
+Seven boxes in all: 1 table, 2 text, 3 section headers, 1 page footer.
+
+Then the same server with the backbone on the NPU. Build its design (under a minute, no NPU used), pack it with the weights, start the server with the device:
+
+```sh
+BUILD=build150 tools/dk.sh python3 design/build.py bb640__dl_g0of1
+tools/dk.sh python3 tools/make_artifacts.py --build build150 --weights work/engine/bb640_weights.bin --out work/artifacts
+docker run -d --name xdnakit -p 127.0.0.1:8080:8080 -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w:ro" \
+  --device /dev/accel/accel0 --group-add "$(getent group render | cut -d: -f3)" --ulimit memlock=-1 \
+  xdnakit:server python -m server --model-dir work/model --backend npu --artifacts work/artifacts --host 0.0.0.0
+curl -sS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/health
+echo
+examples/layout.sh examples/page.png
+docker stop xdnakit && docker rm xdnakit
+```
+
+Both answers now say `"backend":"npu"`, and `timings_ms` has an `npu` field. The NPU backbone rounds to bf16, so numbers differ slightly: in our run the boxes were within 0.2 px and the scores within 0.01 of the CPU ones. A hang (503 `npu_hang`) needs a reboot: [docs/safety.md](docs/safety.md).
+
+**memlock.** The NPU pins its buffers. Many distributions limit a process to 8 MB of locked memory, and the run then fails with an `mmap` error (`err=-11`). Docker needs `--ulimit memlock=-1` (as above). Without a container, `ulimit -l` must print `unlimited` (set `memlock` in `/etc/security/limits.d/`, then log in again).
+
+**Without Docker for the server.** `pyxrt` is not on PyPI: it comes with the XRT package of your distribution and works only with that distribution's Python. On Debian trixie it is in `trixie-backports`; make the venv see it (in the cloned repo):
+
+```sh
+echo 'deb http://deb.debian.org/debian trixie-backports main' | sudo tee /etc/apt/sources.list.d/backports.list
+sudo apt-get update && sudo apt-get install -y python3-venv git curl ca-certificates
+sudo apt-get install -y -t trixie-backports libxrt-npu2 python3-xrt
+python3 -m venv --system-site-packages .venv && . .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+python tools/prepare_model.py work/ --convert
+python -m server --model-dir work/model --backend cpu        # or: --backend npu --artifacts work/artifacts
+# in a second terminal: examples/layout.sh examples/page.png
+```
+
+If `python -c "import pyxrt"` fails, use the containers above. Building the NPU design needs the toolchain image in every case.
+
+Tests without an NPU (in the venv): `python -m pytest -q tests`.
 
 ## Limits
 
