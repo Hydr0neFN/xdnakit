@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Build designs to build/<name>/{final.xclbin,insts.bin}. Usage: build.py [name ...] (default: all)."""
-import os, sys, time
+"""Build designs to build/<name>/{final.xclbin,insts.bin}. Usage: build.py [--dry] [name ...] (default: all).
+--dry plans each design and writes its MLIR text in memory only: no toolchain, no files."""
+import os, sys, time, traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [ROOT]
 from design.conv import LAYERS, PROBES, empty_design, layer_design, small   # noqa: E402
 from design.core import one_core                      # noqa: E402
@@ -54,12 +55,14 @@ VARIANT_DESIGNS.update({n: (lambda n=n: graph_design(n)) for n in ("bbt160hw_sma
 VARIANT_DESIGNS.update({f"bb640h__pad100_g{i}of8": (lambda i=i: graph_design(f"bb640h__pad100_g{i}of8")) for i in range(8)})   # Ph2c insts cost
 
 
-def build(name):
-    from aie.utils.compile.utils import compile_cxx_core_function, compile_mlir_module
+def build(name, dry=False):
+    known = {**DESIGNS, **BENCH_DESIGNS, **VARIANT_DESIGNS}
+    if dry: known[name]().text(); print(f"DRY {name} ok", flush=True); return
     t = time.time(); out = f"{ROOT}/{os.environ.get('BUILD', 'build')}/{name}"; work = out + "/work"; os.makedirs(work, exist_ok=True)
     for f in ("final.xclbin", "insts.bin"):
         if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
-    d = {**DESIGNS, **BENCH_DESIGNS, **VARIANT_DESIGNS}[name](); txt = d.text(); open(out + "/design.mlir", "w").write(txt)
+    d = known[name](); txt = d.text(); open(out + "/design.mlir", "w").write(txt)
+    from aie.utils.compile.utils import compile_cxx_core_function, compile_mlir_module   # after planning: a bad graph fails first
     src = "conv_bench.cc" if name in BENCH_DESIGNS else "conv_i8.cc"
     compile_cxx_core_function(f"{ROOT}/kernels/{hw.ARCH}/{src}", hw.ARCH, work + "/k.o",
                               compile_args=[f"-DDIM_M={T.M}", f"-DDIM_K={T.K}", f"-DDIM_N={T.N}", f"-DTIMER_LOW={hw.TIMER_LOW}"])
@@ -67,10 +70,17 @@ def build(name):
     print(f"BUILD {name} ok {time.time() - t:.1f}s insts {os.path.getsize(out + '/insts.bin')} B", flush=True)
 
 
-if __name__ == "__main__":
-    fail = 0
-    for n in sys.argv[1:] or DESIGNS:
-        try: build(n)
+def main(argv):
+    dry = "--dry" in argv; fail = 0; unknown = False
+    for n in [a for a in argv if a != "--dry"] or list(DESIGNS):
+        if n not in DESIGNS and n not in BENCH_DESIGNS and n not in VARIANT_DESIGNS:
+            fail += 1; unknown = True; print(f"BUILD {n} FAILED: unknown design {n!r}", flush=True); continue
+        try: build(n, dry)
         except Exception as e:  # noqa: BLE001
-            fail += 1; print(f"BUILD {n} FAILED: " + "\n".join(x for x in str(e).splitlines() if "rror" in x)[:1500], flush=True)
-    sys.exit(1 if fail else 0)
+            fail += 1; traceback.print_exc(file=sys.stdout); print(f"BUILD {n} FAILED: {type(e).__name__}: {e}", flush=True)
+    if unknown: print("Valid names: " + " ".join([*DESIGNS, *BENCH_DESIGNS, *VARIANT_DESIGNS]), flush=True)
+    return 1 if fail else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
