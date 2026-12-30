@@ -190,6 +190,7 @@ Tests without an NPU (in the venv): `python -m pytest -q tests`.
 - [docs/benchmarks.md](docs/benchmarks.md) — full tables, accuracy, GEMM ceilings, backbone and array figures.
 - [docs/whisper-encoder.md](docs/whisper-encoder.md) — Whisper stages, DMA notes, negative results, validation, build detail.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — engine design (implicit GEMM, memory tile, static planner).
+- [docs/custom-graph.md](docs/custom-graph.md) — run your own small CNN: layer list, weights, worked PyTorch example.
 - [docs/api.md](docs/api.md) — HTTP server endpoints (`/health`, `/v1/models`, `/v1/layout`, `/v1/ocr`).
 - [docs/toolchain.md](docs/toolchain.md) — container toolchain and running the server in Docker.
 - [docs/safety.md](docs/safety.md) — hang recovery rules and full operational limits.

@@ -15,6 +15,7 @@ CHECKED_DOCS = [
     ROOT / "README.md",
     ROOT / "examples" / "whisper-encoder" / "README.md",
     ROOT / "docs" / "benchmarks.md",
+    ROOT / "docs" / "custom-graph.md",
     ROOT / "docs" / "whisper-encoder.md",
 ]
 NAMES = ROOT / ".scan-names"
