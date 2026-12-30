@@ -17,7 +17,7 @@ Baseline compiler-generated C++ (`g9.s`, `RES=0` ~3,256 cy/half, `RES=1` ~5,320 
 | `k2dq_u2.s` (`x0`) | `U=2`, `RES=0` | `19` | `2,352` | **`1.38×` (`-27.8%`)** | `0 / 10,240` | `1,956 B` (combined) |
 | `k2dq_u2.s` (`x1`) | `U=2`, `RES=1` | `23` | `2,915` | **`1.83×` (`-45.2%`)** | `0 / 10,240` | *(shared w/ `x0`)* |
 
-> **Status**: Verified in cycle-accurate bit-exact simulation and linked cleanly via `llvm-aie` `clang` + `ld.lld` (`16,368 / 16,384 B` core PM in a 7-pass design). Live NPU hardware timing & bit-exact validation pending.
+> **Status (2026-12-30)**: Verified in cycle-accurate bit-exact simulation and linked with `llvm-aie` `clang` + `ld.lld` (`16,368 / 16,384 B` core PM in a 7-pass design). **Not working on hardware**: in the first integration on a live NPU, the `u2` kernel hung in `iu_lnqkv`, and variants that did finish gave wrong output. The cause (kernel or integration) is not known. `k2dq_u2.s` here is older than the version in that debug session. No hardware run is recorded for `x0` / `x1`.
 
 ## Files
 
