@@ -18,6 +18,20 @@ Measured on Ryzen 5 7640U (`npu1`, XDNA1, 5 columns, width-5 contexts). Public `
 
 *Layout backbone update*: live layout model moved from `docling-heron-npu-v3` (`339` passes, `~145 ms/page`) to `v5w5` (`290` passes, delta-programmed BDs/locks, `~116 ms/page`, width-5 context).
 
+## Branch Policy: General `main` vs Specialized `self-use`
+
+`xdnakit` exists so other people can run **their own** models on XDNA1 — not just one tuned checkpoint.
+
+- **`main` (General-purpose, Apache-2.0)** — accepts optimizations that keep arbitrary user models and stock workflows usable:
+  - General `int8 → int32` exact accumulation & `bf16` kernels (`split-slab`, CP-SAT scheduling, pipelined `k2dq` epilogue preserving `conv_even` and optional residual).
+  - Register-resident `16×16` K-outer-loop or 4-row vertical `cascade` GEMM primitives parameterized by shape.
+  - Fused 4-bit weight dequant+projection (e.g., `Q4NX`/`FusedDQP`-style) for memory-bound user models.
+  - Standard 4-column (`npu1`) compatibility so other NPU contexts can coexist.
+- **`self-use` branch (Specialized / Constrained)** — verified-faster optimizations that **restrict generality or compatibility** for other users belong on a separate branch (e.g. `self-use/*`), never defaulted on `main`:
+  - Patched 5-column (`col 0`) toolchain requiring exclusive width-5 contexts (blocks width-4 coexistence).
+  - Hardcoded single-model shapes/calibration (e.g., Whisper-only `c45b` static scales, `head_dim=64` fixed-scale attention).
+  - Symmetric-only zero-point removal, static block sparsity requiring retraining/fine-tuning, or non-exact carried-8-bit accumulation.
+
 ## Next v0.2.0 Optimization Targets (Planned, Not Yet Measured)
 
 1. **`k2dq` pipelined asm epilogue (`qkv` + `o`)**: live compiled C++ loop (`g9.s`) runs `~36 cy/32 vals` in the inner loop plus a `~119 cy` drain/refill per block (`8` blocks/half). Replacing the per-block loop with a single 64-iteration modulo-scheduled loop (preserving exact `conv_even` bf16 rounding and optional residual add) targets eliminating the per-block prologue/epilogue bubbles.
