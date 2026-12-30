@@ -2,6 +2,7 @@
 """Check documentation links, PNG references, forbidden strings, and README limits.
 
 Usage: python docs/img/check_docs.py
+Forbidden strings: .scan-names at the repo root (git-ignored, one regex per line, shared with tools/scan.sh).
 Stdlib only. Exits 0 if all checks pass, 1 otherwise.
 """
 import re
@@ -16,7 +17,7 @@ CHECKED_DOCS = [
     ROOT / "docs" / "benchmarks.md",
     ROOT / "docs" / "whisper-encoder.md",
 ]
-FORBIDDEN = ["fw13", "ai-lab", "ruanyouyi", "10.0.0.", "tailscale", "/home/"]
+NAMES = ROOT / ".scan-names"
 
 FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 IMG_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
@@ -75,13 +76,16 @@ def main() -> int:
             errors.append(f"unreferenced PNG: {png.relative_to(ROOT).as_posix()}")
 
     # 3. Check no forbidden strings in any .md or .json under the repo.
+    forbidden = [x for x in NAMES.read_text(encoding="utf-8").splitlines() if x] if NAMES.is_file() else []
+    if not forbidden:
+        print("check_docs: no .scan-names, forbidden-string check skipped")
     for ext in ("*.md", "*.json"):
         for path in sorted(ROOT.rglob(ext)):
             if ".git" in path.parts:
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
-            for bad in FORBIDDEN:
-                if bad in text:
+            for bad in forbidden:
+                if re.search(bad, text):
                     rel = path.relative_to(ROOT).as_posix()
                     errors.append(f"forbidden string {bad!r} in {rel}")
 
